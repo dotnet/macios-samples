@@ -66,7 +66,7 @@ public class AppDelegate : NSApplicationDelegate {
 
 	void SetupWindow ()
 	{
-		window = new NSWindow (new CGRect (100, 100, 900, 700),
+		window = new NSWindow (new CGRect (100, 100, 900, 900),
 			NSWindowStyle.Titled | NSWindowStyle.Resizable | NSWindowStyle.Closable | NSWindowStyle.Miniaturizable,
 			NSBackingStore.Buffered, true);
 		window.Title = "CoreMIDI Sample";
@@ -85,7 +85,7 @@ public class AppDelegate : NSApplicationDelegate {
 		contentView.AddSubview (scrollView);
 
 		// Create buttons
-		var buttonY = 620.0;
+		var buttonY = 850.0;
 		var buttonHeight = 30.0;
 		var buttonSpacing = 5.0;
 
@@ -94,7 +94,7 @@ public class AppDelegate : NSApplicationDelegate {
 		AddButton (contentView, "Send MIDI (Legacy MidiPacket)", ref buttonY, buttonHeight, buttonSpacing, SendMidiLegacy);
 		AddButton (contentView, "Send MIDI (MidiEventList/UMP)", ref buttonY, buttonHeight, buttonSpacing, SendMidiEventList);
 		AddButton (contentView, "Decode UMP Messages (ForEachEvent)", ref buttonY, buttonHeight, buttonSpacing, UniversalMessageDecodeDemo);
-		AddButton (contentView, "Function-Pointer Callback Ports", ref buttonY, buttonHeight, buttonSpacing, FunctionPointerPortsDemo);
+		AddButton (contentView, "Receive-Block Callback Ports", ref buttonY, buttonHeight, buttonSpacing, ReceiveBlockPortsDemo);
 		AddButton (contentView, "Play Dovregubbens Hall (MidiEventList)", ref buttonY, buttonHeight, buttonSpacing, PlayDovregubbensHall);
 		AddButton (contentView, "MIDI 2.0 Structs Demo", ref buttonY, buttonHeight, buttonSpacing, Midi2StructsDemo);
 		AddButton (contentView, "Sysex Send (Async)", ref buttonY, buttonHeight, buttonSpacing, SysexSendDemo);
@@ -271,9 +271,8 @@ public class AppDelegate : NSApplicationDelegate {
 
 		// Modern Protocol-based API with a native read-block callback (new API):
 		// invoked whenever another client sends data to this destination.
-		var dest = client.CreateVirtualDestination ("SampleDest_1_0", MidiProtocolId.Protocol_1_0, NoopDestinationReadBlock, out var dstStatus);
+		using var dest = client.CreateVirtualDestination ("SampleDest_1_0", MidiProtocolId.Protocol_1_0, NoopDestinationReadBlock, out var dstStatus);
 		Log ($"CreateVirtualDestination (Protocol 1.0, callback): status={dstStatus}, name={dest?.EndpointName}");
-		dest?.Dispose ();
 
 		// Create ports
 		using var outputPort = client.CreateOutputPort ("SampleOutputPort");
@@ -289,10 +288,11 @@ public class AppDelegate : NSApplicationDelegate {
 				Log ($"Source properties count: {props.Count}");
 		}
 
-		// Flush output on destination
-		if (source is not null) {
-			source.FlushOutput ();
-			Log ("FlushOutput called on source.");
+		// Flush output on the destination (MIDIFlushOutput cancels pending scheduled
+		// output that was queued for a destination).
+		if (dest is not null) {
+			dest.FlushOutput ();
+			Log ("FlushOutput called on destination.");
 		}
 
 		// Create external device
@@ -316,7 +316,7 @@ public class AppDelegate : NSApplicationDelegate {
 	static void NoopDestinationReadBlock (IntPtr eventList, IntPtr srcConnRefCon)
 	{
 		// This sample doesn't need to inspect the data received here; see
-		// FunctionPointerPortsDemo for a callback that actually parses incoming events.
+		// ReceiveBlockPortsDemo for a callback that actually parses incoming events.
 	}
 
 	/// <summary>
@@ -346,11 +346,17 @@ public class AppDelegate : NSApplicationDelegate {
 		using var rangePacket = new MidiPacket (2000, fullData, 1, 3);
 		Log ($"MidiPacket (range): Length={rangePacket.Length}");
 
-		// Demonstrate Dispose
-		var disposablePacket = new MidiPacket (0, (ushort) 3, Marshal.AllocHGlobal (3));
-		Log ($"MidiPacket BytePointer before dispose: {disposablePacket.BytePointer != IntPtr.Zero}");
-		disposablePacket.Dispose ();
-		Log ($"MidiPacket BytePointer after dispose: {disposablePacket.BytePointer != IntPtr.Zero}");
+		// Demonstrate Dispose. MidiPacket.Dispose() does not free memory passed in via the
+		// IntPtr constructor (it doesn't own that buffer), so the caller must free it.
+		var unmanagedBuffer = Marshal.AllocHGlobal (3);
+		try {
+			var disposablePacket = new MidiPacket (0, (ushort) 3, unmanagedBuffer);
+			Log ($"MidiPacket BytePointer before dispose: {disposablePacket.BytePointer != IntPtr.Zero}");
+			disposablePacket.Dispose ();
+			Log ($"MidiPacket BytePointer after dispose: {disposablePacket.BytePointer != IntPtr.Zero}");
+		} finally {
+			Marshal.FreeHGlobal (unmanagedBuffer);
+		}
 	}
 
 	/// <summary>
@@ -385,8 +391,8 @@ public class AppDelegate : NSApplicationDelegate {
 		list10.Add (1000, new uint [] { noteOffWord });
 		Log ($"Add NoteOff UMP: PacketCount={list10.PacketCount}");
 
-		// Add multi-word packet (MIDI 2.0 Note On: 4 words)
-		uint [] midi2NoteOn = { 0x4090_3C00, 0x0000_FFFF }; // Type 4, Note On, C4, max velocity
+		// Add multi-word packet (MIDI 2.0 Note On: 2 words)
+		uint [] midi2NoteOn = { 0x4090_3C00, 0xFFFF_0000 }; // Type 4, Note On, C4, max velocity (velocity is the high 16 bits of word 2)
 		list20.Add (0, midi2NoteOn);
 		Log ($"Add MIDI 2.0 NoteOn (2 words): PacketCount={list20.PacketCount}");
 
@@ -465,17 +471,19 @@ public class AppDelegate : NSApplicationDelegate {
 	}
 
 	/// <summary>
-	/// Demonstrates the function-pointer-callback-based ports (new API): virtual destinations
-	/// and input ports created with a native read-block callback, instead of a C# event.
+	/// Demonstrates the receive-block-based ports (the 14.0+ API): virtual destinations and
+	/// input ports created with a native Objective-C block callback (MidiReceiveBlock), instead
+	/// of a C# event. Note this is different from the obsolete MIDIReadProc function-pointer API
+	/// used by the legacy (non-protocol) CreateVirtualDestination/CreateInputPort overloads.
 	/// Uses: MidiClient.CreateVirtualDestination (protocol + callback), MidiClient.CreateInputPort
 	///       (protocol + callback), MidiPort.ConnectSource, MidiEventList.Send, MidiEventList.Receive.
 	/// </summary>
-	async void FunctionPointerPortsDemo ()
+	async void ReceiveBlockPortsDemo ()
 	{
 		if (client is null)
 			return;
 
-		Log ("=== Function-Pointer Callback Ports ===");
+		Log ("=== Receive-Block Callback Ports ===");
 
 		lock (callbackLogLock)
 			callbackLog.Clear ();
@@ -563,6 +571,11 @@ public class AppDelegate : NSApplicationDelegate {
 
 			using var list = new MidiEventList (MidiProtocolId.Protocol_1_0, 4096);
 
+			// Note: the timestamps used here are simple monotonically-increasing counters used
+			// to demonstrate how MIDIEventListAdd merges packets that share a timestamp; they are
+			// NOT real MIDITimeStamp (mach_absolute_time-based host-time) values. This list is only
+			// built and iterated for illustration -- it is never sent with MidiEventList.Send. The
+			// actual audio below is played through AVAudioUnitSampler, independently of this list.
 			var melody = DovregubbensHallMelody.Notes;
 			var durations = DovregubbensHallMelody.Durations;
 			byte velocity = 100;
@@ -684,7 +697,7 @@ public class AppDelegate : NSApplicationDelegate {
 
 	/// <summary>
 	/// Demonstrates the asynchronous sysex-sending APIs and reading raw sysex bytes back out
-	/// of a UMP SysEx8 packet.
+	/// of a UMP SysEx7 packet.
 	/// Uses: MidiEndpoint.SendSysexAsync, MidiEndpoint.SendSysexUmpAsync, MidiEndpoint.SendSysexUmp8Async,
 	///       MidiEventPacket.GetSysexBytes.
 	/// </summary>
@@ -700,18 +713,29 @@ public class AppDelegate : NSApplicationDelegate {
 		if (dest is null)
 			return;
 
+		// SysEx8 (Type 5) is a MIDI 2.0 UMP message type, so it needs its own Protocol 2.0
+		// destination -- reusing the Protocol 1.0 destination above wouldn't be a valid example.
+		var dest20 = client.CreateVirtualDestination ("SysexDemoDest_2_0", MidiProtocolId.Protocol_2_0, NoopDestinationReadBlock, out var dest20Status);
+		Log ($"CreateVirtualDestination (Protocol 2.0): status={dest20Status}");
+
 		try {
 			// A minimal, well-formed MIDI 1.0 sysex message: F0 <manufacturer id> F7.
 			var sysexData = new byte [] { 0xF0, 0x7D, 0x01, 0x02, 0xF7 };
 			var sysexStatus = await dest.SendSysexAsync (sysexData);
 			Log ($"SendSysexAsync: status={sysexStatus}");
 
-			// Cancel a sysex send midway through, to exercise the cancellation path.
+			// Cancel a sysex send midway through, to exercise the cancellation path. When
+			// cancellation wins the race, the returned task completes as canceled rather
+			// than with a MidiError, so awaiting it can throw OperationCanceledException.
 			using var cts = new System.Threading.CancellationTokenSource ();
 			var cancelTask = dest.SendSysexAsync (sysexData, cts.Token);
 			cts.Cancel ();
-			var cancelStatus = await cancelTask;
-			Log ($"SendSysexAsync (cancelled): status={cancelStatus}");
+			try {
+				var cancelStatus = await cancelTask;
+				Log ($"SendSysexAsync (cancelled): status={cancelStatus}");
+			} catch (OperationCanceledException) {
+				Log ("SendSysexAsync (cancelled): task was canceled, as expected.");
+			}
 
 			// UMP SysEx7 (Type 3, MIDI 1.0 sysex, no F0/F7 wrapper): a single "complete" packet
 			// (status=0) with 3 payload bytes (0x7D, 0x01, 0x02).
@@ -719,11 +743,16 @@ public class AppDelegate : NSApplicationDelegate {
 			var umpStatus = await dest.SendSysexUmpAsync (umpSysexWords);
 			Log ($"SendSysexUmpAsync: status={umpStatus}");
 
-			// UMP SysEx8 (Type 5): a single "complete" packet (status=0) with 5 payload bytes
-			// (0x7D, 0x01, 0x02, 0x03, 0x04).
-			uint [] ump8SysexWords = { 0x5005_7D01, 0x0203_0400, 0x0000_0000, 0x0000_0000 };
-			var ump8Status = await dest.SendSysexUmp8Async (ump8SysexWords);
-			Log ($"SendSysexUmp8Async: status={ump8Status}");
+			// UMP SysEx8 (Type 5): a single "complete" packet (status=0) with stream ID 0 and
+			// 5 payload bytes (0x7D, 0x01, 0x02, 0x03, 0x04). NumBytes (6) counts the stream ID
+			// byte plus the 5 data bytes; the stream ID itself (here 0) is not part of the
+			// sysex payload -- it's only used to interleave multiple simultaneous SysEx8 streams.
+			// Sent on the Protocol 2.0 destination.
+			uint [] ump8SysexWords = { 0x5006_007D, 0x0102_0304, 0x0000_0000, 0x0000_0000 };
+			if (dest20 is not null) {
+				var ump8Status = await dest20.SendSysexUmp8Async (ump8SysexWords);
+				Log ($"SendSysexUmp8Async: status={ump8Status}");
+			}
 
 			// GetSysexBytes extracts MIDI 1.0-style sysex bytes, so it expects a UMP SysEx7
 			// (Type 3) packet rather than the Type 5 SysEx8 packet used above.
@@ -735,12 +764,15 @@ public class AppDelegate : NSApplicationDelegate {
 			});
 		} finally {
 			dest.Dispose ();
+			dest20?.Dispose ();
 		}
 	}
 
 	/// <summary>
 	/// Demonstrates getting and setting the two "refcon" (reference constant) values CoreMIDI
-	/// stores per-endpoint.
+	/// stores per-endpoint. These are primarily intended for use by MIDI drivers to associate
+	/// their own internal state with an endpoint; setting them on an app-created virtual
+	/// endpoint (as done here) may fail with MidiError.GeneralParamError (-50) on some systems.
 	/// Uses: MidiEndpoint.GetRefCons, MidiEndpoint.SetRefCons.
 	/// </summary>
 	void RefConsDemo ()
@@ -762,7 +794,9 @@ public class AppDelegate : NSApplicationDelegate {
 			var newRef1 = unchecked((IntPtr) 0x1234);
 			var newRef2 = unchecked((IntPtr) 0x5678);
 			var setStatus = source.SetRefCons (newRef1, newRef2);
-			Log ($"SetRefCons: status={setStatus}");
+			// RefCons are driver-owned storage; user-space callers may get GeneralParamError (-50)
+			// here for a non-driver-created endpoint, which is expected and not a failure of the API.
+			Log ($"SetRefCons: status={setStatus} (GeneralParamError/-50 is expected outside a MIDI driver)");
 
 			getStatus = source.GetRefCons (out ref1, out ref2);
 			Log ($"GetRefCons (after set): status={getStatus}, ref1={ref1}, ref2={ref2}");

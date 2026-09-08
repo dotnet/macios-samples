@@ -39,10 +39,10 @@ This sample demonstrates the CoreMIDI framework bindings for .NET, including bot
 - `MidiBluetoothDriver` - Bluetooth MIDI connection management
 
 ### Universal MIDI Message Decode
-- Decode UMP words with `MIDIEventListForEachEvent` / `MidiEventPacket.ForEachEvent`
+- Decode UMP words with `MIDIEventListForEachEvent` / `MidiEventList.ForEachEvent`
 - Inspect `MidiMessageType` and per-type status across Utility, Channel Voice 1/2, and System messages
 
-### Callback-Based Ports (Function Pointers / Blocks)
+### Callback-Based Ports (Receive Blocks)
 - Create virtual destinations and input ports using the delegate-based `MidiReceiveBlock` callback API
 - Receive and process incoming `MidiEventList` data asynchronously
 
@@ -56,8 +56,8 @@ This sample demonstrates the CoreMIDI framework bindings for .NET, including bot
 
 ## Requirements
 
-- macOS 14.0 or later
-- .NET 10.0 (preview) with the macOS workload installed
+- macOS 15.0 or later
+- .NET 11.0 (preview) with the macOS workload installed
 - Requires the updated CoreMIDI bindings (MidiEventList, MidiDevice.Create, MidiSetup, etc.)
   that ship with .NET for iOS/macOS after the CoreMIDI update from
   [dotnet/macios#4452](https://github.com/dotnet/macios/issues/4452) and
