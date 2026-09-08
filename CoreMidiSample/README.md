@@ -27,15 +27,32 @@ This sample demonstrates the CoreMIDI framework bindings for .NET, including bot
 - Handle timestamp-based packet merging
 - Work with `MidiEventPacket` structs
 
-### Happy Birthday Melody
-- Complete "Happy Birthday to You" encoded as MIDI 1.0 UMP messages
+### Dovregubbens Hall Melody
+- "Dovregubbens Hall" ("In the Hall of the Mountain King", from Grieg's Peer Gynt) encoded as MIDI 1.0 UMP messages
 - Demonstrates Note On/Off creation, timestamp management, and iteration
+- Three transposed repetitions with an accelerando (decreasing note duration) and a held final note
 
 ### MIDI 2.0 Structs
 - `Midi2DeviceManufacturer` - manufacturer SysEx IDs
 - `Midi2DeviceRevisionLevel` - device revision levels
 - `MidiCIProfileId` - standard and manufacturer-specific CI profiles
 - `MidiBluetoothDriver` - Bluetooth MIDI connection management
+
+### Universal MIDI Message Decode
+- Decode UMP words with `MIDIEventListForEachEvent` / `MidiEventPacket.ForEachEvent`
+- Inspect `MidiMessageType` and per-type status across Utility, Channel Voice 1/2, and System messages
+
+### Callback-Based Ports (Function Pointers / Blocks)
+- Create virtual destinations and input ports using the delegate-based `MidiReceiveBlock` callback API
+- Receive and process incoming `MidiEventList` data asynchronously
+
+### Sysex Send
+- Send legacy sysex bytes with `SendSysexAsync`, including task cancellation
+- Send UMP SysEx7 and SysEx8 messages with `SendSysexUmpAsync` / `SendSysexUmp8Async`
+- Extract raw sysex bytes back out of a UMP packet with `MidiEventPacket.GetSysexBytes`
+
+### RefCons
+- Get/set native reference constants on endpoints with `GetRefCons` / `SetRefCons`
 
 ## Requirements
 
@@ -54,8 +71,9 @@ dotnet build
 dotnet run
 ```
 
-To immediately play Happy Birthday through the speakers on launch:
+To immediately play Dovregubbens Hall through the speakers on launch:
 
 ```bash
-dotnet run -- --play-happy-birthday
+dotnet run -- --play-dovregubbens-hall
 ```
+

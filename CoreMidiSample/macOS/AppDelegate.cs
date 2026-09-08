@@ -34,7 +34,7 @@ public class AppDelegate : NSApplicationDelegate {
 	MidiClient? client;
 	AVAudioEngine? audioEngine;
 	AVAudioUnitSampler? sampler;
-	bool happyBirthdayIsPlaying;
+	bool dovregubbensHallIsPlaying;
 	public string [] LaunchArguments { get; set; } = [];
 
 	public override void DidFinishLaunching (NSNotification notification)
@@ -43,8 +43,8 @@ public class AppDelegate : NSApplicationDelegate {
 		SetupWindow ();
 		InitializeMidi ();
 
-		if (LaunchArguments.Contains ("--play-happy-birthday"))
-			PlayHappyBirthday ();
+		if (LaunchArguments.Contains ("--play-dovregubbens-hall"))
+			PlayDovregubbensHall ();
 	}
 
 	void SetupMenu ()
@@ -93,8 +93,12 @@ public class AppDelegate : NSApplicationDelegate {
 		AddButton (contentView, "Create Virtual Source & Destination", ref buttonY, buttonHeight, buttonSpacing, CreateVirtualEndpoints);
 		AddButton (contentView, "Send MIDI (Legacy MidiPacket)", ref buttonY, buttonHeight, buttonSpacing, SendMidiLegacy);
 		AddButton (contentView, "Send MIDI (MidiEventList/UMP)", ref buttonY, buttonHeight, buttonSpacing, SendMidiEventList);
-		AddButton (contentView, "Play Happy Birthday (MidiEventList)", ref buttonY, buttonHeight, buttonSpacing, PlayHappyBirthday);
+		AddButton (contentView, "Decode UMP Messages (ForEachEvent)", ref buttonY, buttonHeight, buttonSpacing, UniversalMessageDecodeDemo);
+		AddButton (contentView, "Function-Pointer Callback Ports", ref buttonY, buttonHeight, buttonSpacing, FunctionPointerPortsDemo);
+		AddButton (contentView, "Play Dovregubbens Hall (MidiEventList)", ref buttonY, buttonHeight, buttonSpacing, PlayDovregubbensHall);
 		AddButton (contentView, "MIDI 2.0 Structs Demo", ref buttonY, buttonHeight, buttonSpacing, Midi2StructsDemo);
+		AddButton (contentView, "Sysex Send (Async)", ref buttonY, buttonHeight, buttonSpacing, SysexSendDemo);
+		AddButton (contentView, "Endpoint RefCons Demo", ref buttonY, buttonHeight, buttonSpacing, RefConsDemo);
 		AddButton (contentView, "Clear Log", ref buttonY, buttonHeight, buttonSpacing, ClearLog);
 
 		window.Center ();
@@ -262,8 +266,14 @@ public class AppDelegate : NSApplicationDelegate {
 		var source = client.CreateVirtualSource ("SampleSource", MidiProtocolId.Protocol_1_0, out var srcStatus);
 		Log ($"CreateVirtualSource (Protocol 1.0): status={srcStatus}, name={source?.EndpointName}");
 
-		var dest = client.CreateVirtualSource ("SampleDest_2_0", MidiProtocolId.Protocol_2_0, out var dstStatus);
-		Log ($"CreateVirtualSource (Protocol 2.0): status={dstStatus}, name={dest?.EndpointName}");
+		var source20 = client.CreateVirtualSource ("SampleSource_2_0", MidiProtocolId.Protocol_2_0, out var src20Status);
+		Log ($"CreateVirtualSource (Protocol 2.0): status={src20Status}, name={source20?.EndpointName}");
+
+		// Modern Protocol-based API with a native read-block callback (new API):
+		// invoked whenever another client sends data to this destination.
+		var dest = client.CreateVirtualDestination ("SampleDest_1_0", MidiProtocolId.Protocol_1_0, NoopDestinationReadBlock, out var dstStatus);
+		Log ($"CreateVirtualDestination (Protocol 1.0, callback): status={dstStatus}, name={dest?.EndpointName}");
+		dest?.Dispose ();
 
 		// Create ports
 		using var outputPort = client.CreateOutputPort ("SampleOutputPort");
@@ -300,7 +310,13 @@ public class AppDelegate : NSApplicationDelegate {
 		Log ($"MidiDevice.Create (no driver): status={(int) devStatus} (expected -50 paramErr)");
 
 		source?.Dispose ();
-		dest?.Dispose ();
+		source20?.Dispose ();
+	}
+
+	static void NoopDestinationReadBlock (IntPtr eventList, IntPtr srcConnRefCon)
+	{
+		// This sample doesn't need to inspect the data received here; see
+		// FunctionPointerPortsDemo for a callback that actually parses incoming events.
 	}
 
 	/// <summary>
@@ -405,46 +421,148 @@ public class AppDelegate : NSApplicationDelegate {
 	}
 
 	/// <summary>
-	/// Demonstrates creating a Happy Birthday melody using MidiEventList with UMP packets.
+	/// Demonstrates parsing raw UMP words into a decoded <see cref="MidiUniversalMessage" /> struct.
+	/// Uses: MidiEventList.ForEachEvent, MidiUniversalMessage.Type, .Group,
+	///       MidiUniversalMessageChannelVoice1/.Note, MidiUniversalMessageChannelVoice2/.Note,
+	///       MidiUniversalMessageSystem, MidiUniversalMessageUtility.
+	/// </summary>
+	void UniversalMessageDecodeDemo ()
+	{
+		Log ("=== Universal MIDI Message Decode (ForEachEvent) ===");
+
+		using var list = new MidiEventList (MidiProtocolId.Protocol_2_0, 4096);
+
+		// A JR Timestamp utility message (Type 0).
+		list.Add (0, new uint [] { 0x0010_1234 });
+		// A MIDI 1.0 Channel Voice Note On (Type 2): channel 0, note 60, velocity 100.
+		list.Add (100, new uint [] { 0x2090_3C64 });
+		// A MIDI 1.0 System Common message: MTC Quarter Frame (Type 1), data byte 0x00.
+		list.Add (200, new uint [] { 0x10F1_0000 });
+		// A MIDI 2.0 Channel Voice Note On (Type 4): channel 0, note 64, attribute type 0, velocity 0x8000, attribute 0.
+		list.Add (300, new uint [] { 0x4090_4000, 0x8000_0000 });
+
+		list.ForEachEvent ((timeStamp, message) => {
+			switch (message.Type) {
+			case MidiMessageType.Utility:
+				Log ($"  [{timeStamp,4}] Utility: Status={message.Utility.Status}");
+				break;
+			case MidiMessageType.System:
+				Log ($"  [{timeStamp,4}] System: Status={message.System.Status}");
+				break;
+			case MidiMessageType.ChannelVoice1:
+				var cv1 = message.ChannelVoice1;
+				Log ($"  [{timeStamp,4}] ChannelVoice1: Status={cv1.Status}, Channel={cv1.Channel}, Note={cv1.Note.Number}, Velocity={cv1.Note.Velocity}");
+				break;
+			case MidiMessageType.ChannelVoice2:
+				var cv2 = message.ChannelVoice2;
+				Log ($"  [{timeStamp,4}] ChannelVoice2: Status={cv2.Status}, Channel={cv2.Channel}, Note={cv2.Note.Number}, Velocity={cv2.Note.Velocity}");
+				break;
+			default:
+				Log ($"  [{timeStamp,4}] {message.Type}: Group={message.Group}");
+				break;
+			}
+		});
+	}
+
+	/// <summary>
+	/// Demonstrates the function-pointer-callback-based ports (new API): virtual destinations
+	/// and input ports created with a native read-block callback, instead of a C# event.
+	/// Uses: MidiClient.CreateVirtualDestination (protocol + callback), MidiClient.CreateInputPort
+	///       (protocol + callback), MidiPort.ConnectSource, MidiEventList.Send, MidiEventList.Receive.
+	/// </summary>
+	async void FunctionPointerPortsDemo ()
+	{
+		if (client is null)
+			return;
+
+		Log ("=== Function-Pointer Callback Ports ===");
+
+		lock (callbackLogLock)
+			callbackLog.Clear ();
+
+		var dest = client.CreateVirtualDestination ("FPVirtualDest", MidiProtocolId.Protocol_1_0, DestinationReadBlock, out var destStatus);
+		Log ($"CreateVirtualDestination (callback): status={destStatus}, name={dest?.EndpointName}");
+
+		var inputPort = client.CreateInputPort ("FPInputPort", MidiProtocolId.Protocol_1_0, InputPortReadBlock, out var inputStatus);
+		Log ($"CreateInputPort (callback): status={inputStatus}, name={inputPort?.PortName}");
+
+		var source = client.CreateVirtualSource ("FPVirtualSource", MidiProtocolId.Protocol_1_0, out var srcStatus);
+		Log ($"CreateVirtualSource (Protocol 1.0): status={srcStatus}, name={source?.EndpointName}");
+
+		if (inputPort is not null && source is not null) {
+			var connectStatus = inputPort.ConnectSource (source);
+			Log ($"MidiPort.ConnectSource: status={connectStatus}");
+		}
+
+		if (dest is not null) {
+			using var outputPort = client.CreateOutputPort ("FPOutputPort");
+			using var sendList = new MidiEventList (MidiProtocolId.Protocol_1_0);
+			sendList.Add (0, new uint [] { 0x2090_3C64 }); // Note On C4
+			var sendStatus = (MidiError) sendList.Send (outputPort, dest);
+			Log ($"MidiEventList.Send -> virtual destination: status={sendStatus}");
+		}
+
+		if (source is not null) {
+			using var receiveList = new MidiEventList (MidiProtocolId.Protocol_1_0);
+			receiveList.Add (0, new uint [] { 0x2091_4064 }); // Note On D4 on channel 1
+			var receiveStatus = (MidiError) receiveList.Receive (source);
+			Log ($"MidiEventList.Receive <- virtual source: status={receiveStatus}");
+		}
+
+		// Give CoreMIDI a moment to dispatch the callbacks asynchronously before we read them.
+		await Task.Delay (250);
+
+		lock (callbackLogLock) {
+			foreach (var line in callbackLog)
+				Log (line);
+		}
+
+		inputPort?.Dispose ();
+		source?.Dispose ();
+		dest?.Dispose ();
+	}
+
+	static readonly object callbackLogLock = new ();
+	static readonly System.Collections.Generic.List<string> callbackLog = new ();
+
+	static void DestinationReadBlock (IntPtr eventList, IntPtr srcConnRefCon)
+	{
+		using var list = new MidiEventList (eventList);
+		foreach (var packet in list) {
+			lock (callbackLogLock)
+				callbackLog.Add ($"  [DestinationReadBlock] Timestamp={packet.Timestamp}, WordCount={packet.WordCount}, Word[0]=0x{packet.Words [0]:X8}");
+		}
+	}
+
+	static void InputPortReadBlock (IntPtr eventList, IntPtr srcConnRefCon)
+	{
+		using var list = new MidiEventList (eventList);
+		foreach (var packet in list) {
+			lock (callbackLogLock)
+				callbackLog.Add ($"  [InputPortReadBlock] Timestamp={packet.Timestamp}, WordCount={packet.WordCount}, Word[0]=0x{packet.Words [0]:X8}");
+		}
+	}
+
+	/// <summary>
+	/// Demonstrates creating a Dovregubbens Hall (In the Hall of the Mountain King) melody using MidiEventList with UMP packets.
 	/// This showcases how MIDIEventListAdd merges packets with the same timestamp.
 	/// Uses: MidiEventList.Add, MidiEventList.Iterate, MidiEventPacket.Words.
 	/// </summary>
-	async void PlayHappyBirthday ()
+	async void PlayDovregubbensHall ()
 	{
-		if (happyBirthdayIsPlaying) {
-			Log ("Happy Birthday is already playing.");
+		if (dovregubbensHallIsPlaying) {
+			Log ("Dovregubbens Hall is already playing.");
 			return;
 		}
 
-		happyBirthdayIsPlaying = true;
+		dovregubbensHallIsPlaying = true;
 		try {
-			Log ("=== Happy Birthday (MidiEventList) ===");
+			Log ("=== Dovregubbens Hall / In the Hall of the Mountain King (MidiEventList) ===");
 
 			using var list = new MidiEventList (MidiProtocolId.Protocol_1_0, 4096);
 
-			// Happy Birthday melody (MIDI note numbers)
-			// C4=60, D4=62, E4=64, F4=65, G4=67, A4=69, Bb4=70, C5=72
-			byte [] melody = {
-				60, 60, 62, 60, 65, 64,       // Hap-py Birth-day to You
-				60, 60, 62, 60, 67, 65,       // Hap-py Birth-day to You
-				60, 60, 72, 69, 65, 64, 62,  // Hap-py Birth-day dear friend
-				70, 70, 69, 65, 67, 65        // Hap-py Birth-day to You
-			};
-
-			string [] lyrics = {
-				"Hap", "py", "Birth", "day", "to", "You",
-				"Hap", "py", "Birth", "day", "to", "You",
-				"Hap", "py", "Birth", "day", "dear", "fri", "end",
-				"Hap", "py", "Birth", "day", "to", "You"
-			};
-
-			ulong [] durations = {
-				250, 250, 500, 500, 500, 1000,
-				250, 250, 500, 500, 500, 1000,
-				250, 250, 500, 500, 500, 500, 1000,
-				250, 250, 500, 500, 500, 1000
-			};
-
+			var melody = DovregubbensHallMelody.Notes;
+			var durations = DovregubbensHallMelody.Durations;
 			byte velocity = 100;
 			ulong currentTime = 0;
 
@@ -466,7 +584,6 @@ public class AppDelegate : NSApplicationDelegate {
 			Log ("");
 
 			// Print the melody
-			int noteIndex = 0;
 			list.Iterate ((ref MidiEventPacket packet) => {
 				var words = packet.Words;
 				for (int w = 0; w < words.Length; w++) {
@@ -477,20 +594,18 @@ public class AppDelegate : NSApplicationDelegate {
 					string noteName = NoteToName (note);
 
 					if (isNoteOn) {
-						string lyric = noteIndex < lyrics.Length ? lyrics [noteIndex] : "";
-						Log ($"  [{packet.Timestamp,6}] Note On:  {noteName,-4} (MIDI {note,3}) vel={word & 0xFF,3}  \"{lyric}\"");
-						noteIndex++;
+						Log ($"  [{packet.Timestamp,6}] Note On:  {noteName,-4} (MIDI {note,3}) vel={word & 0xFF,3}");
 					} else if (isNoteOff) {
 						Log ($"  [{packet.Timestamp,6}] Note Off: {noteName,-4} (MIDI {note,3})");
 					}
 				}
 			});
 
-			Log ("\nPlaying Happy Birthday through speakers...");
+			Log ("\nPlaying Dovregubbens Hall through speakers...");
 			await PlayMelodyOnSpeakers (melody, durations, velocity);
 			Log ("Playback finished.");
 		} finally {
-			happyBirthdayIsPlaying = false;
+			dovregubbensHallIsPlaying = false;
 		}
 	}
 
@@ -563,6 +678,95 @@ public class AppDelegate : NSApplicationDelegate {
 		Log ("\nRestarting MIDI subsystem...");
 		Midi.Restart ();
 		Log ("MIDI subsystem restarted.");
+	}
+
+	/// <summary>
+	/// Demonstrates the asynchronous sysex-sending APIs and reading raw sysex bytes back out
+	/// of a UMP SysEx8 packet.
+	/// Uses: MidiEndpoint.SendSysexAsync, MidiEndpoint.SendSysexUmpAsync, MidiEndpoint.SendSysexUmp8Async,
+	///       MidiEventPacket.GetSysexBytes.
+	/// </summary>
+	async void SysexSendDemo ()
+	{
+		if (client is null)
+			return;
+
+		Log ("=== Sysex Send (Async) ===");
+
+		var dest = client.CreateVirtualSource ("SysexDemoDest", MidiProtocolId.Protocol_1_0, out var destStatus);
+		Log ($"CreateVirtualSource: status={destStatus}");
+		if (dest is null)
+			return;
+
+		try {
+			// A minimal, well-formed MIDI 1.0 sysex message: F0 <manufacturer id> F7.
+			var sysexData = new byte [] { 0xF0, 0x7D, 0x01, 0x02, 0xF7 };
+			var sysexStatus = await dest.SendSysexAsync (sysexData);
+			Log ($"SendSysexAsync: status={sysexStatus}");
+
+			// Cancel a sysex send midway through, to exercise the cancellation path.
+			using var cts = new System.Threading.CancellationTokenSource ();
+			var cancelTask = dest.SendSysexAsync (sysexData, cts.Token);
+			cts.Cancel ();
+			var cancelStatus = await cancelTask;
+			Log ($"SendSysexAsync (cancelled): status={cancelStatus}");
+
+			// UMP SysEx7 (Type 3, MIDI 1.0 sysex, no F0/F7 wrapper): a single "complete" packet
+			// (status=0) with 3 payload bytes (0x7D, 0x01, 0x02).
+			uint [] umpSysexWords = { 0x3003_7D01, 0x0200_0000 };
+			var umpStatus = await dest.SendSysexUmpAsync (umpSysexWords);
+			Log ($"SendSysexUmpAsync: status={umpStatus}");
+
+			// UMP SysEx8 (Type 5): a single "complete" packet (status=0) with 5 payload bytes
+			// (0x7D, 0x01, 0x02, 0x03, 0x04).
+			uint [] ump8SysexWords = { 0x5005_7D01, 0x0203_0400, 0x0000_0000, 0x0000_0000 };
+			var ump8Status = await dest.SendSysexUmp8Async (ump8SysexWords);
+			Log ($"SendSysexUmp8Async: status={ump8Status}");
+
+			// GetSysexBytes extracts MIDI 1.0-style sysex bytes, so it expects a UMP SysEx7
+			// (Type 3) packet rather than the Type 5 SysEx8 packet used above.
+			using var list = new MidiEventList (MidiProtocolId.Protocol_2_0);
+			list.Add (0, umpSysexWords);
+			list.Iterate ((ref MidiEventPacket packet) => {
+				var data = packet.GetSysexBytes (0, out var getStatus);
+				Log ($"GetSysexBytes: status={getStatus}, length={data?.Length ?? 0}");
+			});
+		} finally {
+			dest.Dispose ();
+		}
+	}
+
+	/// <summary>
+	/// Demonstrates getting and setting the two "refcon" (reference constant) values CoreMIDI
+	/// stores per-endpoint.
+	/// Uses: MidiEndpoint.GetRefCons, MidiEndpoint.SetRefCons.
+	/// </summary>
+	void RefConsDemo ()
+	{
+		if (client is null)
+			return;
+
+		Log ("=== Endpoint RefCons Demo ===");
+
+		var source = client.CreateVirtualSource ("RefConsDemoSource", MidiProtocolId.Protocol_1_0, out var srcStatus);
+		Log ($"CreateVirtualSource: status={srcStatus}");
+		if (source is null)
+			return;
+
+		try {
+			var getStatus = source.GetRefCons (out var ref1, out var ref2);
+			Log ($"GetRefCons (initial): status={getStatus}, ref1={ref1}, ref2={ref2}");
+
+			var newRef1 = unchecked((IntPtr) 0x1234);
+			var newRef2 = unchecked((IntPtr) 0x5678);
+			var setStatus = source.SetRefCons (newRef1, newRef2);
+			Log ($"SetRefCons: status={setStatus}");
+
+			getStatus = source.GetRefCons (out ref1, out ref2);
+			Log ($"GetRefCons (after set): status={getStatus}, ref1={ref1}, ref2={ref2}");
+		} finally {
+			source.Dispose ();
+		}
 	}
 
 	void Cleanup ()
