@@ -7,5 +7,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>preview</LangVersion>
     <ApplicationId>com.microsoft.coremidi-sample</ApplicationId>
+    <AppIcon>AppIcon</AppIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <ImageAsset Include="Assets.xcassets\**" />
+  </ItemGroup>
 </Project>
