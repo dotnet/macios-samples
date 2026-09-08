@@ -2,7 +2,7 @@
 // Licensed under the MIT License.
 
 #nullable enable
-#pragma warning disable APL0004 // MidiDevice.Create is experimental
+#pragma warning disable APL0005 // MidiDevice.Create is experimental
 #pragma warning disable CS0618 // Obsolete API usage for demonstration
 
 using System;
@@ -161,7 +161,16 @@ public class AppDelegate : NSApplicationDelegate {
 			return false;
 		}
 
-		// Program 0 = Acoustic Grand Piano.
+		// AVAudioUnitSampler's built-in default instrument (used if no sound bank is loaded) is a
+		// crude sine-ish synth, not a piano. Load macOS's bundled General MIDI DLS bank and select
+		// program 0 (Acoustic Grand Piano) from it so this actually sounds like a piano.
+		var gmBankUrl = NSUrl.FromFilename ("/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls");
+		// kAUSampler_DefaultMelodicBankMSB (121) / kAUSampler_DefaultBankLSB (0): the standard bank
+		// select values for General MIDI melodic instruments (see AudioUnit/AUComponent.h).
+		if (sampler.LoadSoundBank (gmBankUrl, 0, 121, 0, out var soundBankError))
+			return true;
+
+		Log ($"Failed to load the General MIDI sound bank: {soundBankError?.LocalizedDescription ?? "unknown error"}. Falling back to the default (non-piano) instrument.");
 		sampler.SendProgramChange (0, 0);
 		return true;
 	}
