@@ -37,6 +37,24 @@ public class AppDelegate : NSApplicationDelegate {
 	bool dovregubbensHallIsPlaying;
 	public string [] LaunchArguments { get; set; } = [];
 
+	// A representative subset of the 128 General MIDI melodic instruments available in the
+	// gs_instruments.dls bank loaded by ApplyInstrument below. Program numbers match the GM 1
+	// Sound Set (e.g. https://www.midi.org/specifications-old/item/gm-level-1-sound-set).
+	static readonly (string Name, byte Program) [] Instruments = {
+		("Acoustic Grand Piano", 0),
+		("Harpsichord", 6),
+		("Church Organ", 19),
+		("Nylon Guitar", 24),
+		("Violin", 40),
+		("Cello", 42),
+		("Trumpet", 56),
+		("French Horn", 60),
+		("Bassoon", 70),
+		("Flute", 73),
+	};
+	byte selectedInstrumentProgram = Instruments [0].Program;
+	byte? loadedInstrumentProgram;
+
 	public override void DidFinishLaunching (NSNotification notification)
 	{
 		SetupMenu ();
@@ -84,8 +102,31 @@ public class AppDelegate : NSApplicationDelegate {
 		scrollView.AutoresizingMask = NSViewResizingMask.WidthSizable | NSViewResizingMask.HeightSizable;
 		contentView.AddSubview (scrollView);
 
+		// Instrument picker for "Play Dovregubbens Hall".
+		var instrumentLabel = new NSTextField {
+			Frame = new CGRect (320, 850, 90, 30),
+			Editable = false,
+			Selectable = false,
+			Bordered = false,
+			DrawsBackground = false,
+			StringValue = "Instrument:",
+		};
+		contentView.AddSubview (instrumentLabel);
+
+		var instrumentPopup = new NSPopUpButton (new CGRect (410, 850, 250, 30), false);
+		foreach (var instrument in Instruments)
+			instrumentPopup.Menu!.AddItem (new NSMenuItem (instrument.Name));
+		instrumentPopup.SelectItem (0);
+		instrumentPopup.Activated += (s, e) => {
+			var instrument = Instruments [(int) instrumentPopup.IndexOfSelectedItem];
+			selectedInstrumentProgram = instrument.Program;
+			Log ($"Instrument changed to {instrument.Name} (GM program {instrument.Program}).");
+			ApplyInstrument ();
+		};
+		contentView.AddSubview (instrumentPopup);
+
 		// Create buttons
-		var buttonY = 850.0;
+		var buttonY = 815.0;
 		var buttonHeight = 30.0;
 		var buttonSpacing = 5.0;
 
@@ -143,41 +184,58 @@ public class AppDelegate : NSApplicationDelegate {
 
 	bool EnsureAudioPlaybackReady ()
 	{
-		if (audioEngine is not null && sampler is not null && audioEngine.Running)
-			return true;
+		if (audioEngine is null || sampler is null || !audioEngine.Running) {
+			audioEngine?.Stop ();
+			sampler?.Dispose ();
+			audioEngine?.Dispose ();
 
-		audioEngine?.Stop ();
-		sampler?.Dispose ();
-		audioEngine?.Dispose ();
+			audioEngine = new AVAudioEngine ();
+			sampler = new AVAudioUnitSampler ();
+			audioEngine.AttachNode (sampler);
+			audioEngine.Connect (sampler, audioEngine.MainMixerNode, null);
+			audioEngine.Prepare ();
 
-		audioEngine = new AVAudioEngine ();
-		sampler = new AVAudioUnitSampler ();
-		audioEngine.AttachNode (sampler);
-		audioEngine.Connect (sampler, audioEngine.MainMixerNode, null);
-		audioEngine.Prepare ();
+			if (!audioEngine.StartAndReturnError (out var error)) {
+				Log ($"Failed to start audio engine: {error?.LocalizedDescription ?? "unknown error"}");
+				return false;
+			}
 
-		if (!audioEngine.StartAndReturnError (out var error)) {
-			Log ($"Failed to start audio engine: {error?.LocalizedDescription ?? "unknown error"}");
-			return false;
+			// Force ApplyInstrument below to (re)load the sound bank on the freshly created sampler.
+			loadedInstrumentProgram = null;
 		}
 
-		// AVAudioUnitSampler's built-in default instrument (used if no sound bank is loaded) is a
-		// crude sine-ish synth, not a piano. Load macOS's bundled General MIDI DLS bank and select
-		// program 0 (Acoustic Grand Piano) from it so this actually sounds like a piano.
-		//
+		ApplyInstrument ();
+		return true;
+	}
+
+	// AVAudioUnitSampler's built-in default instrument (used if no sound bank is loaded) is a
+	// crude sine-ish synth, not a real instrument. Load macOS's bundled General MIDI DLS bank and
+	// select the currently-chosen instrument's program from it. This is called both when the audio
+	// engine is (re)started and whenever the instrument picker changes, so switching instruments
+	// works even while nothing is playing yet.
+	void ApplyInstrument ()
+	{
+		if (sampler is null)
+			return;
+
+		if (loadedInstrumentProgram == selectedInstrumentProgram)
+			return;
+
 		// This DLS bank contains the full General MIDI instrument set (128 melodic instruments,
-		// program numbers 0-127, e.g. 6=Harpsichord, 19=Church Organ, 24=Nylon Guitar,
-		// 42=Cello, 56=Trumpet, 71=Bassoon, 73=Flute) plus a percussion kit on channel 10. To try
-		// a different instrument, just change the "program" argument below.
+		// program numbers 0-127, e.g. 6=Harpsichord, 19=Church Organ, 24=Nylon Guitar, 42=Cello,
+		// 56=Trumpet, 71=Bassoon, 73=Flute) plus a percussion kit on channel 10 -- see the
+		// Instruments array above for the subset exposed through the instrument picker.
 		var gmBankUrl = NSUrl.FromFilename ("/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls");
 		// kAUSampler_DefaultMelodicBankMSB (121) / kAUSampler_DefaultBankLSB (0): the standard bank
 		// select values for General MIDI melodic instruments (see AudioUnit/AUComponent.h).
-		if (sampler.LoadSoundBank (gmBankUrl, 0, 121, 0, out var soundBankError))
-			return true;
+		if (sampler.LoadSoundBank (gmBankUrl, selectedInstrumentProgram, 121, 0, out var soundBankError)) {
+			loadedInstrumentProgram = selectedInstrumentProgram;
+			return;
+		}
 
 		Log ($"Failed to load the General MIDI sound bank: {soundBankError?.LocalizedDescription ?? "unknown error"}. Falling back to the default (non-piano) instrument.");
-		sampler.SendProgramChange (0, 0);
-		return true;
+		sampler.SendProgramChange (selectedInstrumentProgram, 0);
+		loadedInstrumentProgram = selectedInstrumentProgram;
 	}
 
 	async Task PlayMelodyOnSpeakers (byte [] melody, ulong [] durations, byte velocity)
