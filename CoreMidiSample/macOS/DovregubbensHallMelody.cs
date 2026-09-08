@@ -13,22 +13,26 @@ namespace CoreMidiSample;
 /// </summary>
 /// <remarks>
 /// This is a simplified, beginner-friendly transcription of the main theme, transposed to D
-/// minor (D E F G A Bb instead of the original B minor). In the real piece the theme is
-/// repeated multiple times, transposed up a whole step and played faster and louder each time;
-/// this class mirrors that structure with 3 repetitions.
+/// minor (D E F G A Bb instead of the original B minor) and placed in the low register the
+/// bassoons/cellos play it in at the start of the piece. In the real piece the theme is repeated
+/// multiple times, transposed up a whole step and played gradually faster and louder each time;
+/// this class mirrors that structure with 3 repetitions and a single continuous accelerando
+/// (rather than abrupt jumps in tempo between repetitions).
 /// </remarks>
 public static class DovregubbensHallMelody {
 	// One statement of the main theme, in D minor:
 	// D E F D | D E F D | D E F G | F E D
-	// (D4=62, E4=64, F4=65, G4=67)
-	static readonly byte [] Phrase = { 62, 64, 65, 62, 62, 64, 65, 62, 62, 64, 65, 67, 65, 64, 62 };
+	// (D3=50, E3=52, F3=53, G3=55)
+	static readonly byte [] Phrase = { 50, 52, 53, 50, 50, 52, 53, 50, 50, 52, 53, 55, 53, 52, 50 };
 
 	// The theme is repeated 3 times, transposed up a whole step (2 semitones) each time.
 	const int Repetitions = 3;
 	const int SemitonesPerRepetition = 2;
 
-	// Each repetition is played faster than the last one (accelerando), like the real piece.
-	static readonly ulong [] MillisecondsPerNoteByRepetition = { 220, 170, 130 };
+	// The real piece accelerates gradually over the whole passage, not in sudden jumps between
+	// repetitions, and the tempo only increases moderately (roughly 1.5x from start to finish).
+	const ulong FirstNoteMilliseconds = 260;
+	const ulong LastNoteMilliseconds = 170;
 
 	/// <summary>The MIDI note numbers for the melody, in order.</summary>
 	public static byte [] Notes { get; } = BuildNotes ();
@@ -49,14 +53,16 @@ public static class DovregubbensHallMelody {
 
 	static ulong [] BuildDurations ()
 	{
-		var durations = new List<ulong> (Phrase.Length * Repetitions);
-		for (var repetition = 0; repetition < Repetitions; repetition++) {
-			var duration = MillisecondsPerNoteByRepetition [repetition];
-			for (var i = 0; i < Phrase.Length; i++)
-				durations.Add (duration);
+		var totalNotes = Phrase.Length * Repetitions;
+		var durations = new ulong [totalNotes];
+		for (var i = 0; i < totalNotes; i++) {
+			// Linearly interpolate the note duration across the whole melody, for a smooth,
+			// continuous accelerando instead of abrupt jumps in tempo between repetitions.
+			var t = (double) i / (totalNotes - 1);
+			durations [i] = FirstNoteMilliseconds - (ulong) ((FirstNoteMilliseconds - LastNoteMilliseconds) * t);
 		}
 		// Hold the very last note for a dramatic finish.
-		durations [durations.Count - 1] *= 3;
-		return durations.ToArray ();
+		durations [totalNotes - 1] *= 3;
+		return durations;
 	}
 }

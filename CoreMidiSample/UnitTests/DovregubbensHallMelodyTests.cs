@@ -8,8 +8,8 @@ namespace CoreMidiSample.UnitTests;
 
 [TestFixture]
 public class DovregubbensHallMelodyTests {
-	// D E F D | D E F D | D E F G | F E D, starting at D4=62.
-	static readonly byte [] ExpectedPhrase = { 62, 64, 65, 62, 62, 64, 65, 62, 62, 64, 65, 67, 65, 64, 62 };
+	// D E F D | D E F D | D E F G | F E D, starting at D3=50.
+	static readonly byte [] ExpectedPhrase = { 50, 52, 53, 50, 50, 52, 53, 50, 50, 52, 53, 55, 53, 52, 50 };
 
 	[Test]
 	public void NotesAndDurationsHaveMatchingLength ()
@@ -70,30 +70,42 @@ public class DovregubbensHallMelodyTests {
 	}
 
 	[Test]
-	public void DurationIsConstantWithinARepetitionExceptForTheFinalNote ()
+	public void DurationsDecreaseSmoothlyAndContinuouslyAcrossTheWholeMelody ()
 	{
-		var phraseLength = ExpectedPhrase.Length;
-		for (var repetition = 0; repetition < 3; repetition++) {
-			var start = repetition * phraseLength;
-			var expectedDuration = DovregubbensHallMelody.Durations [start];
-			// The very last note of the whole melody is held longer; every other note in
-			// every repetition should share the same duration as the first note in that
-			// repetition.
-			var end = start + phraseLength;
-			var isLastRepetition = repetition == 2;
-			var countToCheck = isLastRepetition ? phraseLength - 1 : phraseLength;
-			for (var i = 0; i < countToCheck; i++)
-				Assert.That (DovregubbensHallMelody.Durations [start + i], Is.EqualTo (expectedDuration),
-					$"Duration mismatch at index {start + i}");
-		}
+		// The tempo should accelerate gradually note-by-note across the whole melody (a
+		// continuous accelerando), not in abrupt jumps between repetitions. Every note's
+		// duration should be less than or equal to the previous note's duration, except for
+		// the very last note, which is intentionally held longer for a dramatic finish.
+		var durations = DovregubbensHallMelody.Durations;
+		for (var i = 1; i < durations.Length - 1; i++)
+			Assert.That (durations [i], Is.LessThanOrEqualTo (durations [i - 1]),
+				$"Duration should not increase at index {i}");
 	}
 
 	[Test]
-	public void FinalNoteIsHeldThreeTimesLongerThanItsRepetitionsBaseDuration ()
+	public void SpeedIncreaseAcrossTheWholeMelodyIsModerate ()
 	{
-		var phraseLength = ExpectedPhrase.Length;
-		var thirdRepetitionBaseDuration = DovregubbensHallMelody.Durations [phraseLength * 2];
-		var finalNoteDuration = DovregubbensHallMelody.Durations [^1];
-		Assert.That (finalNoteDuration, Is.EqualTo (thirdRepetitionBaseDuration * 3));
+		// The real piece speeds up noticeably but not extremely; guard against a future change
+		// re-introducing an overly aggressive accelerando.
+		var durations = DovregubbensHallMelody.Durations;
+		var firstDuration = durations [0];
+		var lastRegularNoteDuration = durations [^2]; // Excludes the held final note.
+		var speedupRatio = (double) firstDuration / lastRegularNoteDuration;
+
+		Assert.That (speedupRatio, Is.LessThanOrEqualTo (1.6));
+	}
+
+	[Test]
+	public void FinalNoteIsHeldNoticeablyLongerThanThePrecedingNote ()
+	{
+		var durations = DovregubbensHallMelody.Durations;
+		var finalNoteDuration = durations [^1];
+		var secondToLastNoteDuration = durations [^2];
+
+		// The final note is deliberately held ~3x longer than it otherwise would be, for a
+		// dramatic finish. Allow some slack for the rounding involved in the linear
+		// interpolation, rather than asserting an exact multiple.
+		Assert.That (finalNoteDuration, Is.GreaterThanOrEqualTo (secondToLastNoteDuration * 2));
+		Assert.That (finalNoteDuration, Is.LessThanOrEqualTo (secondToLastNoteDuration * 4));
 	}
 }

@@ -164,6 +164,11 @@ public class AppDelegate : NSApplicationDelegate {
 		// AVAudioUnitSampler's built-in default instrument (used if no sound bank is loaded) is a
 		// crude sine-ish synth, not a piano. Load macOS's bundled General MIDI DLS bank and select
 		// program 0 (Acoustic Grand Piano) from it so this actually sounds like a piano.
+		//
+		// This DLS bank contains the full General MIDI instrument set (128 melodic instruments,
+		// program numbers 0-127, e.g. 6=Harpsichord, 19=Church Organ, 24=Nylon Guitar,
+		// 42=Cello, 56=Trumpet, 71=Bassoon, 73=Flute) plus a percussion kit on channel 10. To try
+		// a different instrument, just change the "program" argument below.
 		var gmBankUrl = NSUrl.FromFilename ("/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls");
 		// kAUSampler_DefaultMelodicBankMSB (121) / kAUSampler_DefaultBankLSB (0): the standard bank
 		// select values for General MIDI melodic instruments (see AudioUnit/AUComponent.h).
