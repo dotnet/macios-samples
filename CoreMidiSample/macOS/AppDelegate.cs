@@ -432,7 +432,7 @@ public class AppDelegate : NSApplicationDelegate {
 
 		using var list = new MidiEventList (MidiProtocolId.Protocol_2_0, 4096);
 
-		// A JR Timestamp utility message (Type 0).
+		// A JR Clock utility message (Type 0).
 		list.Add (0, new uint [] { 0x0010_1234 });
 		// A MIDI 1.0 Channel Voice Note On (Type 2): channel 0, note 60, velocity 100.
 		list.Add (100, new uint [] { 0x2090_3C64 });
@@ -489,37 +489,39 @@ public class AppDelegate : NSApplicationDelegate {
 		var source = client.CreateVirtualSource ("FPVirtualSource", MidiProtocolId.Protocol_1_0, out var srcStatus);
 		Log ($"CreateVirtualSource (Protocol 1.0): status={srcStatus}, name={source?.EndpointName}");
 
-		if (inputPort is not null && source is not null) {
-			var connectStatus = inputPort.ConnectSource (source);
-			Log ($"MidiPort.ConnectSource: status={connectStatus}");
+		try {
+			if (inputPort is not null && source is not null) {
+				var connectStatus = inputPort.ConnectSource (source);
+				Log ($"MidiPort.ConnectSource: status={connectStatus}");
+			}
+
+			if (dest is not null) {
+				using var outputPort = client.CreateOutputPort ("FPOutputPort");
+				using var sendList = new MidiEventList (MidiProtocolId.Protocol_1_0);
+				sendList.Add (0, new uint [] { 0x2090_3C64 }); // Note On C4
+				var sendStatus = (MidiError) sendList.Send (outputPort, dest);
+				Log ($"MidiEventList.Send -> virtual destination: status={sendStatus}");
+			}
+
+			if (source is not null) {
+				using var receiveList = new MidiEventList (MidiProtocolId.Protocol_1_0);
+				receiveList.Add (0, new uint [] { 0x2091_4064 }); // Note On D4 on channel 1
+				var receiveStatus = (MidiError) receiveList.Receive (source);
+				Log ($"MidiEventList.Receive <- virtual source: status={receiveStatus}");
+			}
+
+			// Give CoreMIDI a moment to dispatch the callbacks asynchronously before we read them.
+			await Task.Delay (250);
+
+			lock (callbackLogLock) {
+				foreach (var line in callbackLog)
+					Log (line);
+			}
+		} finally {
+			inputPort?.Dispose ();
+			source?.Dispose ();
+			dest?.Dispose ();
 		}
-
-		if (dest is not null) {
-			using var outputPort = client.CreateOutputPort ("FPOutputPort");
-			using var sendList = new MidiEventList (MidiProtocolId.Protocol_1_0);
-			sendList.Add (0, new uint [] { 0x2090_3C64 }); // Note On C4
-			var sendStatus = (MidiError) sendList.Send (outputPort, dest);
-			Log ($"MidiEventList.Send -> virtual destination: status={sendStatus}");
-		}
-
-		if (source is not null) {
-			using var receiveList = new MidiEventList (MidiProtocolId.Protocol_1_0);
-			receiveList.Add (0, new uint [] { 0x2091_4064 }); // Note On D4 on channel 1
-			var receiveStatus = (MidiError) receiveList.Receive (source);
-			Log ($"MidiEventList.Receive <- virtual source: status={receiveStatus}");
-		}
-
-		// Give CoreMIDI a moment to dispatch the callbacks asynchronously before we read them.
-		await Task.Delay (250);
-
-		lock (callbackLogLock) {
-			foreach (var line in callbackLog)
-				Log (line);
-		}
-
-		inputPort?.Dispose ();
-		source?.Dispose ();
-		dest?.Dispose ();
 	}
 
 	static readonly object callbackLogLock = new ();
@@ -693,8 +695,8 @@ public class AppDelegate : NSApplicationDelegate {
 
 		Log ("=== Sysex Send (Async) ===");
 
-		var dest = client.CreateVirtualSource ("SysexDemoDest", MidiProtocolId.Protocol_1_0, out var destStatus);
-		Log ($"CreateVirtualSource: status={destStatus}");
+		var dest = client.CreateVirtualDestination ("SysexDemoDest", MidiProtocolId.Protocol_1_0, NoopDestinationReadBlock, out var destStatus);
+		Log ($"CreateVirtualDestination: status={destStatus}");
 		if (dest is null)
 			return;
 
