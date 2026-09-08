@@ -115,7 +115,7 @@ public class AppDelegate : NSApplicationDelegate {
 
 		var instrumentPopup = new NSPopUpButton (new CGRect (410, 850, 250, 30), false);
 		foreach (var instrument in Instruments)
-			instrumentPopup.Menu!.AddItem (new NSMenuItem (instrument.Name));
+			instrumentPopup.AddItem (instrument.Name);
 		instrumentPopup.SelectItem (0);
 		instrumentPopup.Activated += (s, e) => {
 			var instrument = Instruments [(int) instrumentPopup.IndexOfSelectedItem];
