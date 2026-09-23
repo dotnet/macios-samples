@@ -28,9 +28,14 @@ This sample demonstrates the CoreMIDI framework bindings for .NET, including bot
 - Work with `MidiEventPacket` structs
 
 ### Dovregubbens Hall Melody
-- The complete "Dovregubbens Hall" ("In the Hall of the Mountain King", from Grieg's Peer Gynt) performance from a public-domain, LilyPond-generated MIDI file
+- The complete "Dovregubbens Hall" ("In the Hall of the Mountain King", from Grieg's Peer Gynt) performance from the bundled, public-domain, LilyPond-generated MIDI file
 - Preserves both piano hands, polyphony, note velocities, pedal controls, rests, and tempo changes for the full 145-second piece
-- Uses `AVAudioSequencer` with the system General MIDI sound bank; the MIDI file's program changes are removed so the instrument picker controls playback
+- Uses `AVAudioSequencer` with the system General MIDI sound bank; program changes are removed at playback time so the instrument picker controls playback
+
+The bundled `DovregubbensHall.mid` is an unmodified copy of
+`Dans_l_antre_du_roi_de_la_montagne.mid`, downloaded from the
+[Mutopia Project's Edvard Grieg collection](https://www.mutopiaproject.org/cgibin/make-table.cgi?Composer=GriegE).
+The work and the MIDI file are in the public domain.
 
 ### MIDI File Playback
 - Open and play Standard MIDI Files (`.mid` and `.midi`) with `NSOpenPanel`
