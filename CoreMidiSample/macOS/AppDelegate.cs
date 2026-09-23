@@ -34,6 +34,7 @@ public class AppDelegate : NSApplicationDelegate {
 	MidiClient? client;
 	AVAudioEngine? audioEngine;
 	AVAudioUnitSampler? sampler;
+	AVAudioSequencer? sequencer;
 	bool dovregubbensHallIsPlaying;
 	public string [] LaunchArguments { get; set; } = [];
 
@@ -185,10 +186,13 @@ public class AppDelegate : NSApplicationDelegate {
 	bool EnsureAudioPlaybackReady ()
 	{
 		if (audioEngine is null || sampler is null || !audioEngine.Running) {
+			sequencer?.Stop ();
+			sequencer?.Dispose ();
 			audioEngine?.Stop ();
 			sampler?.Dispose ();
 			audioEngine?.Dispose ();
 
+			sequencer = null;
 			audioEngine = new AVAudioEngine ();
 			sampler = new AVAudioUnitSampler ();
 			audioEngine.AttachNode (sampler);
@@ -238,17 +242,42 @@ public class AppDelegate : NSApplicationDelegate {
 		loadedInstrumentProgram = selectedInstrumentProgram;
 	}
 
-	async Task PlayMelodyOnSpeakers (byte [] melody, ulong [] durations, byte velocity)
+	async Task PlayDovregubbensHallOnSpeakers ()
 	{
-		if (!EnsureAudioPlaybackReady () || sampler is null)
+		if (!EnsureAudioPlaybackReady () || audioEngine is null || sampler is null)
 			return;
 
-		const byte channel = 0;
-		for (int i = 0; i < melody.Length; i++) {
-			sampler.StartNote (melody [i], velocity, channel);
-			await Task.Delay ((int) durations [i]);
-			sampler.StopNote (melody [i], channel);
+		var midiFile = NSBundle.MainBundle.GetUrlForResource ("DovregubbensHall", "mid");
+		if (midiFile is null) {
+			Log ("Could not find the bundled Dovregubbens Hall MIDI file.");
+			return;
 		}
+
+		sequencer?.Stop ();
+		sequencer?.Dispose ();
+
+		var midiSequencer = new AVAudioSequencer (audioEngine);
+		if (!midiSequencer.Load (midiFile, AVMusicSequenceLoadOptions.PreserveTracks, out var loadError)) {
+			Log ($"Could not load the Dovregubbens Hall MIDI file: {loadError.LocalizedDescription}");
+			midiSequencer.Dispose ();
+			return;
+		}
+
+		foreach (var track in midiSequencer.Tracks)
+			track.DestinationAudioUnit = sampler;
+
+		ApplyInstrument ();
+		midiSequencer.PrepareToPlay ();
+		midiSequencer.CurrentPositionInSeconds = 0;
+		sequencer = midiSequencer;
+
+		if (!midiSequencer.Start (out var playbackError)) {
+			Log ($"Could not start Dovregubbens Hall playback: {playbackError.LocalizedDescription}");
+			return;
+		}
+
+		while (midiSequencer.Playing)
+			await Task.Delay (100);
 	}
 
 	/// <summary>
@@ -626,9 +655,8 @@ public class AppDelegate : NSApplicationDelegate {
 	}
 
 	/// <summary>
-	/// Demonstrates creating a Dovregubbens Hall (In the Hall of the Mountain King) melody using MidiEventList with UMP packets.
-	/// This showcases how MIDIEventListAdd merges packets with the same timestamp.
-	/// Uses: MidiEventList.Add, MidiEventList.Iterate, MidiEventPacket.Words.
+	/// Plays the complete Dovregubbens Hall (In the Hall of the Mountain King) reference
+	/// performance through an AVAudioUnitSampler.
 	/// </summary>
 	async void PlayDovregubbensHall ()
 	{
@@ -639,68 +667,13 @@ public class AppDelegate : NSApplicationDelegate {
 
 		dovregubbensHallIsPlaying = true;
 		try {
-			Log ("=== Dovregubbens Hall / In the Hall of the Mountain King (MidiEventList) ===");
-
-			using var list = new MidiEventList (MidiProtocolId.Protocol_1_0, 4096);
-
-			// Note: the timestamps used here are simple monotonically-increasing counters used
-			// to demonstrate how MIDIEventListAdd merges packets that share a timestamp; they are
-			// NOT real MIDITimeStamp (mach_absolute_time-based host-time) values. This list is only
-			// built and iterated for illustration -- it is never sent with MidiEventList.Send. The
-			// actual audio below is played through AVAudioUnitSampler, independently of this list.
-			var melody = DovregubbensHallMelody.Notes;
-			var durations = DovregubbensHallMelody.Durations;
-			byte velocity = 100;
-			ulong currentTime = 0;
-
-			for (int i = 0; i < melody.Length; i++) {
-				// UMP Note On: 0x2090NNVV
-				uint noteOn = (uint) (0x20900000 | (melody [i] << 8) | velocity);
-				list.Add (currentTime, new uint [] { noteOn });
-
-				// UMP Note Off: 0x2080NN00
-				uint noteOff = (uint) (0x20800000 | (melody [i] << 8));
-				list.Add (currentTime + durations [i], new uint [] { noteOff });
-
-				currentTime += durations [i];
-			}
-
-			// Note: MIDIEventListAdd merges events with the same timestamp
-			Log ($"Total packets: {list.PacketCount} (events merged by timestamp)");
-			Log ($"Total notes: {melody.Length}");
-			Log ("");
-
-			// Print the melody
-			list.Iterate ((ref MidiEventPacket packet) => {
-				var words = packet.Words;
-				for (int w = 0; w < words.Length; w++) {
-					uint word = words [w];
-					bool isNoteOn = (word & 0x00F00000) == 0x00900000;
-					bool isNoteOff = (word & 0x00F00000) == 0x00800000;
-					byte note = (byte) ((word >> 8) & 0xFF);
-					string noteName = NoteToName (note);
-
-					if (isNoteOn) {
-						Log ($"  [{packet.Timestamp,6}] Note On:  {noteName,-4} (MIDI {note,3}) vel={word & 0xFF,3}");
-					} else if (isNoteOff) {
-						Log ($"  [{packet.Timestamp,6}] Note Off: {noteName,-4} (MIDI {note,3})");
-					}
-				}
-			});
-
-			Log ("\nPlaying Dovregubbens Hall through speakers...");
-			await PlayMelodyOnSpeakers (melody, durations, velocity);
+			Log ("=== Dovregubbens Hall / In the Hall of the Mountain King ===");
+			Log ("Playing the complete two-hand MIDI performance through speakers...");
+			await PlayDovregubbensHallOnSpeakers ();
 			Log ("Playback finished.");
 		} finally {
 			dovregubbensHallIsPlaying = false;
 		}
-	}
-
-	static string NoteToName (byte note)
-	{
-		string [] names = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
-		int octave = note / 12 - 1;
-		return $"{names [note % 12]}{octave}";
 	}
 
 	/// <summary>
@@ -881,9 +854,12 @@ public class AppDelegate : NSApplicationDelegate {
 	{
 		client?.Dispose ();
 		client = null;
+		sequencer?.Stop ();
+		sequencer?.Dispose ();
 		audioEngine?.Stop ();
 		sampler?.Dispose ();
 		audioEngine?.Dispose ();
+		sequencer = null;
 		sampler = null;
 		audioEngine = null;
 	}

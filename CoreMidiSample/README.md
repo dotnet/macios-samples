@@ -28,9 +28,9 @@ This sample demonstrates the CoreMIDI framework bindings for .NET, including bot
 - Work with `MidiEventPacket` structs
 
 ### Dovregubbens Hall Melody
-- "Dovregubbens Hall" ("In the Hall of the Mountain King", from Grieg's Peer Gynt) encoded as MIDI 1.0 UMP messages
-- Demonstrates Note On/Off creation, timestamp management, and iteration
-- Three transposed repetitions with an accelerando (decreasing note duration) and a held final note
+- The complete "Dovregubbens Hall" ("In the Hall of the Mountain King", from Grieg's Peer Gynt) performance from a public-domain, LilyPond-generated MIDI file
+- Preserves both piano hands, polyphony, note velocities, pedal controls, rests, and tempo changes for the full 145-second piece
+- Uses `AVAudioSequencer` with the system General MIDI sound bank; the MIDI file's program changes are removed so the instrument picker controls playback
 
 ### MIDI 2.0 Structs
 - `Midi2DeviceManufacturer` - manufacturer SysEx IDs
@@ -76,4 +76,3 @@ To immediately play Dovregubbens Hall through the speakers on launch:
 ```bash
 dotnet run -- --play-dovregubbens-hall
 ```
-
