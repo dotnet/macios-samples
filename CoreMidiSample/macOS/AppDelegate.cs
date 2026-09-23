@@ -6,6 +6,7 @@
 #pragma warning disable CS0618 // Obsolete API usage for demonstration
 
 using System;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -15,6 +16,7 @@ using CoreGraphics;
 using CoreMidi;
 using Foundation;
 using AppKit;
+using UniformTypeIdentifiers;
 
 namespace CoreMidiSample;
 
@@ -35,7 +37,8 @@ public class AppDelegate : NSApplicationDelegate {
 	AVAudioEngine? audioEngine;
 	AVAudioUnitSampler? sampler;
 	AVAudioSequencer? sequencer;
-	bool dovregubbensHallIsPlaying;
+	bool midiFileIsPlaying;
+	bool honorMidiFileInstruments = true;
 	public string [] LaunchArguments { get; set; } = [];
 
 	// A representative subset of the 128 General MIDI melodic instruments available in the
@@ -126,6 +129,14 @@ public class AppDelegate : NSApplicationDelegate {
 		};
 		contentView.AddSubview (instrumentPopup);
 
+		var honorInstrumentsCheckbox = new NSButton (new CGRect (665, 850, 220, 30));
+		honorInstrumentsCheckbox.SetButtonType (NSButtonType.Switch);
+		honorInstrumentsCheckbox.Title = "Use instruments from MIDI file";
+		honorInstrumentsCheckbox.State = NSCellStateValue.On;
+		honorInstrumentsCheckbox.Activated += (s, e) =>
+			honorMidiFileInstruments = honorInstrumentsCheckbox.State == NSCellStateValue.On;
+		contentView.AddSubview (honorInstrumentsCheckbox);
+
 		// Create buttons
 		var buttonY = 815.0;
 		var buttonHeight = 30.0;
@@ -137,7 +148,8 @@ public class AppDelegate : NSApplicationDelegate {
 		AddButton (contentView, "Send MIDI (MidiEventList/UMP)", ref buttonY, buttonHeight, buttonSpacing, SendMidiEventList);
 		AddButton (contentView, "Decode UMP Messages (ForEachEvent)", ref buttonY, buttonHeight, buttonSpacing, UniversalMessageDecodeDemo);
 		AddButton (contentView, "Receive-Block Callback Ports", ref buttonY, buttonHeight, buttonSpacing, ReceiveBlockPortsDemo);
-		AddButton (contentView, "Play Dovregubbens Hall (MidiEventList)", ref buttonY, buttonHeight, buttonSpacing, PlayDovregubbensHall);
+		AddButton (contentView, "Play Dovregubbens Hall", ref buttonY, buttonHeight, buttonSpacing, PlayDovregubbensHall);
+		AddButton (contentView, "Open & Play MIDI File...", ref buttonY, buttonHeight, buttonSpacing, OpenAndPlayMidiFile);
 		AddButton (contentView, "MIDI 2.0 Structs Demo", ref buttonY, buttonHeight, buttonSpacing, Midi2StructsDemo);
 		AddButton (contentView, "Sysex Send (Async)", ref buttonY, buttonHeight, buttonSpacing, SysexSendDemo);
 		AddButton (contentView, "Endpoint RefCons Demo", ref buttonY, buttonHeight, buttonSpacing, RefConsDemo);
@@ -242,25 +254,28 @@ public class AppDelegate : NSApplicationDelegate {
 		loadedInstrumentProgram = selectedInstrumentProgram;
 	}
 
-	async Task PlayDovregubbensHallOnSpeakers ()
+	async Task<bool> PlayMidiFileOnSpeakers (NSUrl midiFile, bool honorProgramChanges)
 	{
 		if (!EnsureAudioPlaybackReady () || audioEngine is null || sampler is null)
-			return;
-
-		var midiFile = NSBundle.MainBundle.GetUrlForResource ("DovregubbensHall", "mid");
-		if (midiFile is null) {
-			Log ("Could not find the bundled Dovregubbens Hall MIDI file.");
-			return;
-		}
+			return false;
 
 		sequencer?.Stop ();
 		sequencer?.Dispose ();
 
 		var midiSequencer = new AVAudioSequencer (audioEngine);
-		if (!midiSequencer.Load (midiFile, AVMusicSequenceLoadOptions.PreserveTracks, out var loadError)) {
-			Log ($"Could not load the Dovregubbens Hall MIDI file: {loadError.LocalizedDescription}");
+		NSError? loadError;
+		bool loaded;
+		if (honorProgramChanges) {
+			loaded = midiSequencer.Load (midiFile, AVMusicSequenceLoadOptions.PreserveTracks, out var nativeLoadError);
+			loadError = nativeLoadError;
+		} else {
+			loaded = LoadWithoutProgramChanges (midiSequencer, midiFile, out loadError);
+		}
+		if (!loaded) {
+			if (loadError is not null)
+				Log ($"Could not load the MIDI file: {loadError.LocalizedDescription}");
 			midiSequencer.Dispose ();
-			return;
+			return false;
 		}
 
 		foreach (var track in midiSequencer.Tracks)
@@ -272,12 +287,42 @@ public class AppDelegate : NSApplicationDelegate {
 		sequencer = midiSequencer;
 
 		if (!midiSequencer.Start (out var playbackError)) {
-			Log ($"Could not start Dovregubbens Hall playback: {playbackError.LocalizedDescription}");
-			return;
+			Log ($"Could not start MIDI playback: {playbackError.LocalizedDescription}");
+			return false;
 		}
 
 		while (midiSequencer.Playing)
 			await Task.Delay (100);
+		return true;
+	}
+
+	bool LoadWithoutProgramChanges (AVAudioSequencer midiSequencer, NSUrl midiFile, out NSError? loadError)
+	{
+		loadError = null;
+		var path = midiFile.Path;
+		if (path is null) {
+			Log ("The selected MIDI file does not have a local path.");
+			return false;
+		}
+
+		byte [] filteredMidi;
+		try {
+			filteredMidi = MidiFileProgramChangeFilter.RemoveProgramChanges (File.ReadAllBytes (path));
+		} catch (IOException ex) {
+			Log ($"Could not read the MIDI file: {ex.Message}");
+			return false;
+		} catch (UnauthorizedAccessException ex) {
+			Log ($"Could not access the MIDI file: {ex.Message}");
+			return false;
+		} catch (InvalidDataException ex) {
+			Log ($"Could not filter the MIDI file's instruments: {ex.Message}");
+			return false;
+		}
+
+		using var data = NSData.FromArray (filteredMidi);
+		var loaded = midiSequencer.Load (data, AVMusicSequenceLoadOptions.PreserveTracks, out var nativeLoadError);
+		loadError = nativeLoadError;
+		return loaded;
 	}
 
 	/// <summary>
@@ -660,19 +705,57 @@ public class AppDelegate : NSApplicationDelegate {
 	/// </summary>
 	async void PlayDovregubbensHall ()
 	{
-		if (dovregubbensHallIsPlaying) {
-			Log ("Dovregubbens Hall is already playing.");
+		var midiFile = NSBundle.MainBundle.GetUrlForResource ("DovregubbensHall", "mid");
+		if (midiFile is null) {
+			Log ("Could not find the bundled Dovregubbens Hall MIDI file.");
 			return;
 		}
 
-		dovregubbensHallIsPlaying = true;
+		if (midiFileIsPlaying) {
+			Log ("A MIDI file is already playing.");
+			return;
+		}
+
+		midiFileIsPlaying = true;
 		try {
 			Log ("=== Dovregubbens Hall / In the Hall of the Mountain King ===");
 			Log ("Playing the complete two-hand MIDI performance through speakers...");
-			await PlayDovregubbensHallOnSpeakers ();
-			Log ("Playback finished.");
+			if (await PlayMidiFileOnSpeakers (midiFile, false))
+				Log ("Playback finished.");
 		} finally {
-			dovregubbensHallIsPlaying = false;
+			midiFileIsPlaying = false;
+		}
+	}
+
+	async void OpenAndPlayMidiFile ()
+	{
+		if (midiFileIsPlaying) {
+			Log ("A MIDI file is already playing.");
+			return;
+		}
+
+		var openPanel = NSOpenPanel.OpenPanel;
+		var midiType = UTType.CreateFromExtension ("mid");
+		if (midiType is not null)
+			openPanel.AllowedContentTypes = new UTType [] { midiType };
+		openPanel.AllowsMultipleSelection = false;
+		openPanel.CanChooseDirectories = false;
+		openPanel.CanChooseFiles = true;
+
+		if (openPanel.RunModal () != (nint) NSModalResponse.OK || openPanel.Urls.Length == 0)
+			return;
+
+		var midiFile = openPanel.Urls [0];
+		midiFileIsPlaying = true;
+		try {
+			var instrumentMode = honorMidiFileInstruments
+				? "using instruments from the file"
+				: $"using the selected instrument (GM program {selectedInstrumentProgram})";
+			Log ($"Playing {midiFile.LastPathComponent} {instrumentMode}...");
+			if (await PlayMidiFileOnSpeakers (midiFile, honorMidiFileInstruments))
+				Log ("Playback finished.");
+		} finally {
+			midiFileIsPlaying = false;
 		}
 	}
 

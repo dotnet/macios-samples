@@ -32,6 +32,11 @@ This sample demonstrates the CoreMIDI framework bindings for .NET, including bot
 - Preserves both piano hands, polyphony, note velocities, pedal controls, rests, and tempo changes for the full 145-second piece
 - Uses `AVAudioSequencer` with the system General MIDI sound bank; the MIDI file's program changes are removed so the instrument picker controls playback
 
+### MIDI File Playback
+- Open and play Standard MIDI Files (`.mid` and `.midi`) with `NSOpenPanel`
+- Choose whether to honor instruments embedded in the MIDI file or remove program-change events and use the instrument picker
+- Preserve note timing, tempo changes, controllers, and track duration while correctly handling running-status events
+
 ### MIDI 2.0 Structs
 - `Midi2DeviceManufacturer` - manufacturer SysEx IDs
 - `Midi2DeviceRevisionLevel` - device revision levels

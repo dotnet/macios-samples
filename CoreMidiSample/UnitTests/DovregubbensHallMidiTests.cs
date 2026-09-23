@@ -23,4 +23,29 @@ public class DovregubbensHallMidiTests {
 		Assert.That (midi [8..14], Is.EqualTo (new byte [] { 0, 1, 0, 3, 1, 128 }),
 			"Expected format 1, three tracks, and 384 ticks per quarter note.");
 	}
+
+	[Test]
+	public void ProgramChangesCanBeRemovedWithoutChangingEventTiming ()
+	{
+		byte [] midi = {
+			0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0, 96,
+			0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, 21,
+			0, 0xc0, 5,
+			10, 0x90, 60, 64,
+			5, 62, 64,
+			7, 0xc0, 6,
+			20, 0x80, 60, 0,
+			0, 0xff, 0x2f, 0,
+		};
+		byte [] expected = {
+			0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0, 96,
+			0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, 16,
+			10, 0x90, 60, 64,
+			5, 0x90, 62, 64,
+			27, 0x80, 60, 0,
+			0, 0xff, 0x2f, 0,
+		};
+
+		Assert.That (MidiFileProgramChangeFilter.RemoveProgramChanges (midi), Is.EqualTo (expected));
+	}
 }
