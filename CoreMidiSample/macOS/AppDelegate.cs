@@ -208,7 +208,14 @@ public class AppDelegate : NSApplicationDelegate {
 			audioEngine = new AVAudioEngine ();
 			sampler = new AVAudioUnitSampler ();
 			audioEngine.AttachNode (sampler);
-			audioEngine.Connect (sampler, audioEngine.MainMixerNode, null);
+			if (OperatingSystem.IsMacOSVersionAtLeast (27)) {
+				if (!audioEngine.Connect (sampler, audioEngine.MainMixerNode, null, out var connectionError)) {
+					Log ($"Failed to connect the sampler to the audio engine: {connectionError?.LocalizedDescription ?? "unknown error"}");
+					return false;
+				}
+			} else {
+				audioEngine.Connect (sampler, audioEngine.MainMixerNode, null);
+			}
 			audioEngine.Prepare ();
 
 			if (!audioEngine.StartAndReturnError (out var error)) {
