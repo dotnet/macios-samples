@@ -92,32 +92,27 @@ public class AppDelegate : NSApplicationDelegate {
 			NSWindowStyle.Titled | NSWindowStyle.Resizable | NSWindowStyle.Closable | NSWindowStyle.Miniaturizable,
 			NSBackingStore.Buffered, true);
 		window.Title = "CoreMIDI Sample";
+		window.MinSize = new CGSize (680, 600);
 
 		var contentView = window.ContentView!;
-
-		// Create log text view
-		var scrollView = new NSScrollView (new CGRect (10, 10, 880, 400));
-		logView = new NSTextView (scrollView.ContentView.Bounds);
-		logView.Editable = false;
-		logView.Font = NSFont.MonospacedSystemFont (12, NSFontWeight.Regular)!;
-		logView.AutoresizingMask = NSViewResizingMask.WidthSizable | NSViewResizingMask.HeightSizable;
-		scrollView.DocumentView = logView;
-		scrollView.HasVerticalScroller = true;
-		scrollView.AutoresizingMask = NSViewResizingMask.WidthSizable | NSViewResizingMask.HeightSizable;
-		contentView.AddSubview (scrollView);
+		var topControlY = (double) contentView.Bounds.Height - 40;
+		var topControlAutoresizing = NSViewResizingMask.MinYMargin | NSViewResizingMask.MaxXMargin;
 
 		// Instrument picker for "Play Dovregubbens Hall".
 		var instrumentLabel = new NSTextField {
-			Frame = new CGRect (320, 850, 90, 30),
+			Frame = new CGRect (320, topControlY, 90, 30),
 			Editable = false,
 			Selectable = false,
 			Bordered = false,
 			DrawsBackground = false,
 			StringValue = "Instrument:",
+			AutoresizingMask = topControlAutoresizing,
 		};
 		contentView.AddSubview (instrumentLabel);
 
-		var instrumentPopup = new NSPopUpButton (new CGRect (410, 850, 250, 30), false);
+		var instrumentPopup = new NSPopUpButton (new CGRect (410, topControlY, 250, 30), false) {
+			AutoresizingMask = topControlAutoresizing,
+		};
 		foreach (var instrument in Instruments)
 			instrumentPopup.AddItem (instrument.Name);
 		instrumentPopup.SelectItem (0);
@@ -129,18 +124,20 @@ public class AppDelegate : NSApplicationDelegate {
 		};
 		contentView.AddSubview (instrumentPopup);
 
-		var honorInstrumentsCheckbox = new NSButton (new CGRect (665, 850, 220, 30));
+		// Create buttons
+		var buttonY = topControlY - 35;
+		var buttonHeight = 30.0;
+		var buttonSpacing = 5.0;
+
+		var honorInstrumentsCheckbox = new NSButton (new CGRect (320, buttonY, 260, buttonHeight)) {
+			AutoresizingMask = topControlAutoresizing,
+		};
 		honorInstrumentsCheckbox.SetButtonType (NSButtonType.Switch);
 		honorInstrumentsCheckbox.Title = "Use instruments from MIDI file";
 		honorInstrumentsCheckbox.State = NSCellStateValue.On;
 		honorInstrumentsCheckbox.Activated += (s, e) =>
 			honorMidiFileInstruments = honorInstrumentsCheckbox.State == NSCellStateValue.On;
 		contentView.AddSubview (honorInstrumentsCheckbox);
-
-		// Create buttons
-		var buttonY = 815.0;
-		var buttonHeight = 30.0;
-		var buttonSpacing = 5.0;
 
 		AddButton (contentView, "Enumerate Devices", ref buttonY, buttonHeight, buttonSpacing, EnumerateDevices);
 		AddButton (contentView, "Create Virtual Source & Destination", ref buttonY, buttonHeight, buttonSpacing, CreateVirtualEndpoints);
@@ -155,6 +152,17 @@ public class AppDelegate : NSApplicationDelegate {
 		AddButton (contentView, "Endpoint RefCons Demo", ref buttonY, buttonHeight, buttonSpacing, RefConsDemo);
 		AddButton (contentView, "Clear Log", ref buttonY, buttonHeight, buttonSpacing, ClearLog);
 
+		// Fill the area below the controls with the log and let only this view resize.
+		var scrollView = new NSScrollView (new CGRect (10, 10, contentView.Bounds.Width - 20, buttonY - 10));
+		logView = new NSTextView (scrollView.ContentView.Bounds);
+		logView.Editable = false;
+		logView.Font = NSFont.MonospacedSystemFont (12, NSFontWeight.Regular)!;
+		logView.AutoresizingMask = NSViewResizingMask.WidthSizable | NSViewResizingMask.HeightSizable;
+		scrollView.DocumentView = logView;
+		scrollView.HasVerticalScroller = true;
+		scrollView.AutoresizingMask = NSViewResizingMask.WidthSizable | NSViewResizingMask.HeightSizable;
+		contentView.AddSubview (scrollView);
+
 		window.Center ();
 		window.MakeKeyAndOrderFront (this);
 	}
@@ -164,6 +172,7 @@ public class AppDelegate : NSApplicationDelegate {
 		var button = new NSButton (new CGRect (10, y, 300, height));
 		button.Title = title;
 		button.BezelStyle = NSBezelStyle.Rounded;
+		button.AutoresizingMask = NSViewResizingMask.MinYMargin | NSViewResizingMask.MaxXMargin;
 		button.Activated += (s, e) => action ();
 		parent.AddSubview (button);
 		y -= height + spacing;
