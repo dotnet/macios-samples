@@ -468,7 +468,7 @@ public class AppDelegate : NSApplicationDelegate {
 		}
 
 		// MidiDevice.Create (requires driver context, will return paramErr in user-space)
-		var device = MidiDevice.Create (null, "SampleDevice", "SampleMfg", "SampleModel", out var devStatus);
+		var device = MidiDevice.Create ("SampleDevice", "SampleMfg", "SampleModel", out var devStatus);
 		Log ($"MidiDevice.Create (no driver): status={(int) devStatus} (expected -50 paramErr)");
 
 		source?.Dispose ();
