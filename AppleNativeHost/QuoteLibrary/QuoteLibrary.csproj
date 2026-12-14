@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net12.0-ios;net12.0-tvos;net12.0-maccatalyst;net12.0-macos</TargetFrameworks>
+    <OutputType>Library</OutputType>
+    <!-- Build this library as a native framework with 'dotnet build -t:BuildAppleNativeHost' -->
+    <AppleNativeHost>true</AppleNativeHost>
+    <ApplicationId>com.example.quotelibrary</ApplicationId>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <!-- The minimum OS versions of the framework. Apps that use the framework must have the same or a higher deployment target. -->
+  <PropertyGroup>
+    <SupportedOSPlatformVersion Condition="'$([MSBuild]::GetTargetPlatformIdentifier($(TargetFramework)))' == 'ios'">18.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="'$([MSBuild]::GetTargetPlatformIdentifier($(TargetFramework)))' == 'tvos'">18.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="'$([MSBuild]::GetTargetPlatformIdentifier($(TargetFramework)))' == 'maccatalyst'">18.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="'$([MSBuild]::GetTargetPlatformIdentifier($(TargetFramework)))' == 'macos'">15.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Copied into the framework; QuoteBook.cs loads it from the framework's bundle -->
+    <BundleResource Include="Resources/quotes.txt" />
+  </ItemGroup>
+</Project>
