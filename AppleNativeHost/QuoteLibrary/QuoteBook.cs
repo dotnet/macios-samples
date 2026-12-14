@@ -6,6 +6,8 @@ using ObjCRuntime;
 
 namespace QuoteLibrary;
 
+/// <summary>A collection of quotes.</summary>
+//
 // A public NSObject subclass is exposed to Swift and Objective-C as an Objective-C class,
 // with the methods and properties that have the [Export] attribute.
 // Swift and Objective-C code can't subclass it.
@@ -28,16 +30,19 @@ public class QuoteBook : NSObject {
 			.ToArray ();
 	}
 
+	/// <summary>The number of quotes.</summary>
 	[Export ("count")]
-	public int Count => Quotes.Length;
+	public nint Count => Quotes.Length;
 
+	/// <summary>Returns the text of a quote.</summary>
 	[Export ("textAtIndex:")]
-	public string GetText (int index) => Quotes [index].Text;
+	public string GetText (nint index) => Quotes [index].Text;
 
+	/// <summary>Returns the author of a quote.</summary>
 	[Export ("authorAtIndex:")]
-	public string GetAuthor (int index) => Quotes [index].Author;
+	public string GetAuthor (nint index) => Quotes [index].Author;
 
-	// Returns a different quote every day.
+	/// <summary>A different quote every day, with its author.</summary>
 	[Export ("quoteOfTheDay")]
 	public string QuoteOfTheDay {
 		get {
@@ -46,6 +51,7 @@ public class QuoteBook : NSObject {
 		}
 	}
 
+	/// <summary>Returns the quotes that contain the text, or whose author contains the text.</summary>
 	[Export ("searchFor:")]
 	public string [] Search (string text)
 	{
@@ -55,6 +61,7 @@ public class QuoteBook : NSObject {
 			.ToArray ();
 	}
 
+	/// <summary>A description of the .NET runtime.</summary>
 	[Export ("runtimeDescription")]
 	public string RuntimeDescription => $"{System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription} on {System.Runtime.InteropServices.RuntimeInformation.OSDescription}";
 }

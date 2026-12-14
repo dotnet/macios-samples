@@ -17,10 +17,10 @@ struct ContentView: View {
 				}
 
 				Section("All quotes") {
-					ForEach(0..<Int(book.count), id: \.self) { index in
+					ForEach(0..<book.count, id: \.self) { index in
 						VStack(alignment: .leading) {
-							Text(book.text(at: Int32(index)))
-							Text("\(book.author(at: Int32(index))) · \(lengthDescription(index))")
+							Text(book.text(at: index))
+							Text("\(book.author(at: index)) · \(lengthDescription(index))")
 								.font(.caption)
 								.foregroundStyle(.secondary)
 						}
@@ -56,18 +56,19 @@ struct ContentView: View {
 	// with [UnmanagedCallersOnly (EntryPoint = "...")].
 
 	private func lengthDescription(_ index: Int) -> String {
-		// The constants are imported as 'Int', and the enum type as 'Int32'.
-		switch Int(quotes_get_length(Int32(index))) {
-		case QuoteLibrary_Length_Short: "short"
-		case QuoteLibrary_Length_Medium: "medium"
-		default: "long"
+		// C# enums are Swift enums.
+		switch quotes_get_length(Int32(index)) {
+		case .short: "short"
+		case .medium: "medium"
+		case .long: "long"
+		@unknown default: "unknown"
 		}
 	}
 
 	private func countWords(_ text: String) -> Int {
 		// Pass a null-terminated UTF-8 string.
-		var utf8 = Array(text.utf8CString).map { UInt8(bitPattern: $0) }
-		return Int(quotes_count_words(&utf8))
+		let utf8 = text.utf8CString.map { UInt8(bitPattern: $0) }
+		return Int(quotes_count_words(utf8))
 	}
 
 	private func firstQuote() -> String {
@@ -88,6 +89,6 @@ struct ContentView: View {
 		guard !text.isEmpty else {
 			return []
 		}
-		return book.search(for: text).compactMap { $0 as? String }
+		return book.search(for: text)
 	}
 }

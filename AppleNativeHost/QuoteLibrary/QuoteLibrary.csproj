@@ -10,8 +10,13 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Copies the XML documentation comments into the framework's header -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
-  <!-- The minimum OS versions of the framework. Apps that use the framework must have the same or a higher deployment target. -->
+  <!--
+    The minimum OS versions of the framework. The default is the newest OS version, so set them to versions
+    that match (or are lower than) the deployment targets of the Xcode projects that use the framework.
+  -->
   <PropertyGroup>
     <SupportedOSPlatformVersion Condition="'$([MSBuild]::GetTargetPlatformIdentifier($(TargetFramework)))' == 'ios'">18.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="'$([MSBuild]::GetTargetPlatformIdentifier($(TargetFramework)))' == 'tvos'">18.0</SupportedOSPlatformVersion>

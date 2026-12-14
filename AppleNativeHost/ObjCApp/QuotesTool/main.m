@@ -28,8 +28,12 @@ int main (int argc, const char *argv[])
 		// Strings returned from .NET must be freed with dotnet_host_free.
 		dotnet_host_free (text);
 
-		printf ("Length of the first quote: %s\n", quotes_get_length (0) == QuoteLibrary_Length_Short ? "short" : quotes_get_length (0) == QuoteLibrary_Length_Medium ? "medium" : "long");
-		printf ("Words in 'Hello from Objective-C': %d\n", quotes_count_words ((uint8_t *) "Hello from Objective-C"));
+		switch (quotes_get_length (0)) {
+		case QuoteLibrary_Length_Short: printf ("Length of the first quote: short\n"); break;
+		case QuoteLibrary_Length_Medium: printf ("Length of the first quote: medium\n"); break;
+		case QuoteLibrary_Length_Long: printf ("Length of the first quote: long\n"); break;
+		}
+		printf ("Words in 'Hello from Objective-C': %d\n", quotes_count_words ((const uint8_t *) "Hello from Objective-C"));
 
 		QuoteLibrary_Statistics statistics = quotes_get_statistics ();
 		printf ("Statistics: %d quotes by %d authors, %.1f characters on average\n", statistics.QuoteCount, statistics.AuthorCount, statistics.AverageLength);
@@ -38,7 +42,8 @@ int main (int argc, const char *argv[])
 		// QLQuoteBook is a C# class (QuoteLibrary.QuoteBook), exposed as an Objective-C class.
 		QLQuoteBook *book = [[QLQuoteBook alloc] init];
 		printf ("Quote of the day: %s\n", book.quoteOfTheDay.UTF8String);
-		printf ("Last quote: %s (%s)\n", [book textAtIndex: book.count - 1].UTF8String, [book authorAtIndex: book.count - 1].UTF8String);
+		NSInteger last = book.count - 1;
+		printf ("Last quote: %s (%s)\n", [book textAtIndex: last].UTF8String, [book authorAtIndex: last].UTF8String);
 		for (NSString *match in [book searchFor: @"step"])
 			printf ("Search result for 'step': %s\n", match.UTF8String);
 		printf ("Runtime: %s\n", book.runtimeDescription.UTF8String);

@@ -11,7 +11,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		B10000000000000000000020 /* QuoteLibrary.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = QuoteLibrary.xcframework; path = ../build/QuoteLibrary.xcframework; sourceTree = "<group>"; };
+		B10000000000000000000020 /* QuoteLibrary.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = QuoteLibrary.xcframework; path = ../QuoteLibrary/bin/Release/QuoteLibrary.xcframework; sourceTree = "<group>"; };
 		B10000000000000000000031 /* QuotesTool */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = QuotesTool; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 

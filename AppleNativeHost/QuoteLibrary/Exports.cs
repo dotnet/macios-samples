@@ -7,15 +7,23 @@ namespace QuoteLibrary;
 
 // Enums and structs used by exported functions are declared in the framework's header,
 // prefixed with the module name (QuoteLibrary_Length, QuoteLibrary_Statistics).
+/// <summary>How long a quote is.</summary>
 public enum Length : int {
+	/// <summary>Less than 30 characters.</summary>
 	Short = 0,
+	/// <summary>Between 30 and 50 characters.</summary>
 	Medium = 1,
+	/// <summary>50 characters or more.</summary>
 	Long = 2,
 }
 
+/// <summary>Statistics about the quotes.</summary>
 public struct Statistics {
+	/// <summary>The number of quotes.</summary>
 	public int QuoteCount;
+	/// <summary>The number of authors.</summary>
 	public int AuthorCount;
+	/// <summary>The average number of characters in a quote.</summary>
 	public double AverageLength;
 }
 
@@ -23,6 +31,7 @@ public struct Statistics {
 //
 // Exceptions must not escape these methods (an unhandled exception terminates the process),
 // so catch them and return an error value instead.
+/// <summary>The C functions.</summary>
 public static class Exports {
 	/// <summary>Returns the number of quotes.</summary>
 	[UnmanagedCallersOnly (EntryPoint = "quotes_count")]
@@ -54,7 +63,7 @@ public static class Exports {
 
 	/// <summary>Counts the words in a UTF-8 string, or returns -1 if the string isn't valid.</summary>
 	[UnmanagedCallersOnly (EntryPoint = "quotes_count_words")]
-	public static unsafe int CountWords (byte* utf8Text)
+	public static unsafe int CountWords ([In] byte* utf8Text) // [In] makes it 'const uint8_t *' in the header
 	{
 		try {
 			var text = Marshal.PtrToStringUTF8 ((IntPtr) utf8Text) ?? string.Empty;

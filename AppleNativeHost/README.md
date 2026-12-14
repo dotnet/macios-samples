@@ -30,7 +30,8 @@ The library shows the two ways to expose .NET code:
   attribute (see [Exports.cs](QuoteLibrary/Exports.cs)). The functions use numbers, enums,
   structs, UTF-8 strings and a callback.
 * Objective-C classes: public `NSObject` subclasses (see [QuoteBook.cs](QuoteLibrary/QuoteBook.cs)).
-  Methods and properties with the `[Export]` attribute are exposed.
+  Methods and properties with the `[Export]` attribute are exposed, with nullability
+  from the C# nullable annotations.
 
 The library also has a resource (`quotes.txt`), which is copied into the
 framework. The library loads it from the framework's bundle, because
@@ -45,37 +46,28 @@ uses the framework.
 
 ## Build the framework
 
-Run [build-library.sh](build-library.sh):
-
 ```shell
-$ ./build-library.sh
+$ dotnet build QuoteLibrary/QuoteLibrary.csproj -t:BuildAppleNativeHost -c Release
 ```
 
-This builds the library once per platform:
+The library targets several platforms, so this builds it for every platform and
+puts all of them in a single `QuoteLibrary/bin/Release/QuoteLibrary.xcframework`,
+which the Xcode projects reference. Pass `-f net12.0-ios` (for example) to build
+for one platform only; the output is then in `QuoteLibrary/bin/Release/net12.0-ios/`.
 
-```shell
-$ dotnet build QuoteLibrary/QuoteLibrary.csproj -t:BuildAppleNativeHost -c Release -f net12.0-ios
-```
-
-and combines the frameworks for all the platforms into a single
-`build/QuoteLibrary.xcframework`, which the Xcode projects reference.
-
-These environment variables change what the script does:
-
-* `DOTNET`: the `dotnet` executable to use.
-* `PLATFORMS`: the platforms to build for (the default is `ios tvos maccatalyst macos`).
-  The SwiftUI app needs `ios` and `macos`, and the Objective-C tool needs `macos`.
-
-Any arguments to the script are passed to `dotnet build`.
+The build also writes a `host-manifest.json` file next to the xcframework. It
+describes the framework (module name, bundle identifier, platforms, minimum OS
+versions, and the files the app must embed), for tools that integrate the
+framework into an Xcode project.
 
 ### Use a local build of .NET for iOS
 
 To try the sample with a local build of [dotnet/macios](https://github.com/dotnet/macios)
-(before the feature is released), point `DOTNET` at the `dotnet` executable
-in the local build, and add the feed with the .NET 12 daily packages:
+(before the feature is released), use the `dotnet` executable in the local
+build, and add the feed with the .NET 12 daily packages:
 
 ```shell
-$ DOTNET=/path/to/macios/builds/downloads/dotnet/dotnet ./build-library.sh -p:RestoreAdditionalProjectSources=https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet12/nuget/v3/index.json
+$ /path/to/macios/builds/downloads/dotnet/dotnet build QuoteLibrary/QuoteLibrary.csproj -t:BuildAppleNativeHost -c Release -p:RestoreAdditionalProjectSources=https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet12/nuget/v3/index.json
 ```
 
 ## Use the framework
@@ -102,12 +94,25 @@ To use the framework in your own Xcode project:
        NSLog (@"Failed to start .NET: %s", dotnet_host_get_last_error ());
    ```
 
+   `DotNetHost.initialize()` is `@MainActor`, and throws a `DotNetHostError` if .NET
+   can't start. In `App.init` (or an app delegate) you can call it directly; in
+   top-level code (`main.swift`) use `MainActor.assumeIsolated { ... }`.
+
 4. Call the C functions and use the Objective-C classes. Strings (and other memory)
    that .NET returns must be freed with `dotnet_host_free`.
 
 The framework's minimum OS versions come from the `SupportedOSPlatformVersion`
-property in [QuoteLibrary.csproj](QuoteLibrary/QuoteLibrary.csproj). The
-deployment target of the Xcode project must be the same or higher.
+property in [QuoteLibrary.csproj](QuoteLibrary/QuoteLibrary.csproj). The default
+is the newest OS version, so set it: the deployment target of the Xcode project
+must be the same or higher.
+
+If the library references dynamic frameworks or libraries (for example from a
+NuGet package), they aren't included in the framework: add them to the Xcode
+project and embed them in the app too. Static libraries are linked into the
+framework.
+
+XML documentation comments (`<summary>`) are copied into the framework's header
+when `GenerateDocumentationFile` is `true`, so Xcode shows them.
 
 ## Limitations
 
@@ -117,3 +122,4 @@ deployment target of the Xcode project must be the same or higher.
 * Exceptions must not escape the exported C functions, because that terminates the
   process. Catch them and return an error value instead.
 * Xcode doesn't build the .NET project: build the framework first.
+* Building the framework requires a Mac.
