@@ -98,8 +98,10 @@ To use the framework in your own Xcode project:
    can't start. In `App.init` (or an app delegate) you can call it directly; in
    top-level code (`main.swift`) use `MainActor.assumeIsolated { ... }`.
 
-4. Call the C functions and use the Objective-C classes. Strings (and other memory)
-   that .NET returns must be freed with `dotnet_host_free`.
+4. Call the C functions and use the Objective-C classes. Memory that a C function
+   returns (for example a UTF-8 string created with `Marshal.StringToCoTaskMemUTF8`)
+   must be freed with `dotnet_host_free`. Objective-C objects (such as `NSString`)
+   are managed by ARC as usual.
 
 The framework's minimum OS versions come from the `SupportedOSPlatformVersion`
 property in [QuoteLibrary.csproj](QuoteLibrary/QuoteLibrary.csproj). The default

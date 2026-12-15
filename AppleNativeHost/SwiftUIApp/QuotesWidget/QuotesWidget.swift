@@ -36,7 +36,7 @@ struct QuoteProvider: TimelineProvider {
 	}
 
 	func getTimeline(in context: Context, completion: @escaping (Timeline<QuoteEntry>) -> Void) {
-		let tomorrow = Calendar.current.startOfDay(for: .now.addingTimeInterval(24 * 60 * 60))
+		let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now))!
 		completion(Timeline(entries: [currentEntry()], policy: .after(tomorrow)))
 	}
 
