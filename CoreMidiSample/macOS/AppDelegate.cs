@@ -171,7 +171,7 @@ public class AppDelegate : NSApplicationDelegate {
 	{
 		var button = new NSButton (new CGRect (10, y, 300, height));
 		button.Title = title;
-		button.BezelStyle = NSBezelStyle.Rounded;
+		button.BezelStyle = NSBezelStyle.Push;
 		button.AutoresizingMask = NSViewResizingMask.MinYMargin | NSViewResizingMask.MaxXMargin;
 		button.Activated += (s, e) => action ();
 		parent.AddSubview (button);
@@ -566,7 +566,7 @@ public class AppDelegate : NSApplicationDelegate {
 
 		// Iterate using callback (zero-copy)
 		Log ("\nIterating via Iterate callback (zero-copy):");
-		list10.Iterate ((ref MidiEventPacket packet) => {
+		list10.Iterate ((in MidiEventPacket packet) => {
 			Log ($"  Packet: Timestamp={packet.Timestamp}, WordCount={packet.WordCount}");
 			for (uint w = 0; w < packet.WordCount; w++)
 				Log ($"    Word[{w}] = 0x{packet [(int) w]:X8}");
@@ -902,7 +902,7 @@ public class AppDelegate : NSApplicationDelegate {
 			// (Type 3) packet rather than the Type 5 SysEx8 packet used above.
 			using var list = new MidiEventList (MidiProtocolId.Protocol_2_0);
 			list.Add (0, umpSysexWords);
-			list.Iterate ((ref MidiEventPacket packet) => {
+			list.Iterate ((in MidiEventPacket packet) => {
 				var data = packet.GetSysexBytes (0, out var getStatus);
 				Log ($"GetSysexBytes: status={getStatus}, length={data?.Length ?? 0}");
 			});
